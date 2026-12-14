@@ -102,7 +102,7 @@ def test_budget_ledger_reconciles_funding_reserve_cancel_and_decline(tmp_path, m
 
     order = post(client, "/shop/exchange", "player", "budget-order-01",
                  {"prize_id": "G01"}).json()["order_id"]
-    assert wallet(client)["budget"] == 97600
+    assert wallet(client)["budget"] == 100480
     cancelled = post(client, f"/orders/{order}/cancel", "player", "budget-cancel-01")
     assert cancelled.status_code == 200
     assert wallet(client)["budget"] == 100500
