@@ -650,8 +650,8 @@ def test_all_forty_challenges_match_v7_groups_and_random_wheel(c):
 
 
 def test_double_contract_uses_two_distinct_tiers_and_one_shared_cap(c):
-    match(c,1,kills=20,rank=1)
-    ident=buy(c,26,'double-contract-card').json()['card_id']
+    for i in range(1,31): match(c,i,kills=0,rank=100)
+    ident=post(c,'/game/cards/rare-claim',key='double-contract-claim',data={'code':26}).json()['card_id']
     result=plan(c,2,tier=2,extra_tier=5,card_id=ident)
     assert result.status_code==200
     assert result.json()['contract']['bonus']==5
@@ -665,8 +665,8 @@ def test_double_contract_uses_two_distinct_tiers_and_one_shared_cap(c):
 
 
 def test_double_contract_no_waste_returns_card_when_second_contract_capped(c):
-    match(c,1,kills=20,rank=1)
-    ident=buy(c,26,'double-contract-cap-card').json()['card_id']
+    for i in range(1,31): match(c,i,kills=0,rank=100)
+    ident=post(c,'/game/cards/rare-claim',key='double-contract-cap-claim',data={'code':26}).json()['card_id']
     plan(c,2,tier=1,extra_tier=2,card_id=ident)
     result=match(c,2,kills=20,rank=1).json()
     assert result['earned']==30
@@ -682,6 +682,7 @@ def test_challenge_decline_and_withdraw_never_change_points(c):
     assert get(c,'/wallet')==before
     match(c,2,kills=10,rank=1)
     assert offer(c,2,3,26).status_code==200
+    before=get(c,'/wallet')
     assert choose(c,2,'entertainment').json()['state']=='accepted'
     assert post(c,'/game/offers/match-id-0002/finish',key='challenge-withdraw',
         data={'completed':False}).json()=={'state':'withdrawn','deduction':0}
