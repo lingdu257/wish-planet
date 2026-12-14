@@ -270,61 +270,61 @@
     {
       "name": "小型护盾卡",
       "price": 2,
-      "effect": "抵消最多5分",
+      "effect": "抵消最多5分自愿游戏扣分",
       "availability": "active"
     },
     {
       "name": "中型护盾卡",
       "price": 5,
-      "effect": "抵消最多10分",
+      "effect": "抵消最多10分自愿游戏扣分",
       "availability": "active"
     },
     {
       "name": "高级护盾卡",
       "price": 8,
-      "effect": "抵消最多15分",
+      "effect": "抵消最多15分自愿游戏扣分",
       "availability": "active"
     },
     {
       "name": "免死金牌",
       "price": 12,
-      "effect": "抵消普通惩罚，最多25分",
+      "effect": "抵消最多25分自愿游戏扣分",
       "availability": "active"
     },
     {
       "name": "重生卡",
       "price": 8,
-      "effect": "特殊挑战重试一次",
+      "effect": "特殊奖励挑战失败后再试一次",
       "availability": "preview_only"
     },
     {
       "name": "特赦卡",
       "price": 5,
-      "effect": "取消一次娱乐挑战",
+      "effect": "取消已选挑战，获得免费奖励任务机会",
       "availability": "preview_only"
     },
     {
       "name": "改命卡",
       "price": 2,
-      "effect": "更换一次未开始的挑战",
+      "effect": "更换额外奖励任务",
       "availability": "preview_only"
     },
     {
       "name": "偷天换日卡",
       "price": 5,
-      "effect": "扣分改为游戏挑战",
+      "effect": "普通任务升级为额外奖励任务",
       "availability": "preview_only"
     },
     {
       "name": "双倍赏金卡",
       "price": 5,
-      "effect": "额外最多10分",
+      "effect": "淘汰积分翻倍，额外最多10分",
       "availability": "active"
     },
     {
       "name": "三倍暴击卡",
       "price": 10,
-      "effect": "额外最多20分",
+      "effect": "淘汰积分三倍，额外最多20分",
       "availability": "active"
     },
     {
@@ -336,7 +336,7 @@
     {
       "name": "连胜守护卡",
       "price": 8,
-      "effect": "一次失败不中断记录",
+      "effect": "一次未吃鸡不中断连胜",
       "availability": "active"
     },
     {
@@ -348,49 +348,49 @@
     {
       "name": "商城优惠卡",
       "price": 10,
-      "effect": "九折，最多减30分",
+      "effect": "商品九折，最多优惠30分",
       "availability": "preview_only"
     },
     {
       "name": "幸运宝箱卡",
       "price": 5,
-      "effect": "额外任务8–15分",
+      "effect": "随机获得8～15分的额外任务",
       "availability": "preview_only"
     },
     {
       "name": "女王令",
       "price": 5,
-      "effect": "下一局担任战术指挥",
+      "effect": "下一局由陪玩担任战术指挥",
       "availability": "active"
     },
     {
       "name": "老板保镖卡",
       "price": 5,
-      "effect": "下一局身份互换保护",
+      "effect": "下一局老板负责保护陪玩",
       "availability": "active"
     },
     {
       "name": "反转卡",
       "price": 8,
-      "effect": "邀请老板接受挑战",
+      "effect": "邀请老板接受一次趣味挑战",
       "availability": "active"
     },
     {
       "name": "指定跳伞卡",
       "price": 2,
-      "effect": "决定跳伞点",
+      "effect": "决定下一局跳伞点",
       "availability": "active"
     },
     {
       "name": "武器交换卡",
       "price": 2,
-      "effect": "安全时交换武器",
+      "effect": "安全时双方交换武器",
       "availability": "active"
     },
     {
       "name": "身份互换卡",
       "price": 10,
-      "effect": "下一局角色互换",
+      "effect": "下一局互换游戏角色",
       "availability": "active"
     },
     {
@@ -402,7 +402,7 @@
     {
       "name": "休战卡",
       "price": 0,
-      "effect": "随时暂停，无限次数",
+      "effect": "随时暂停娱乐环节，无次数限制",
       "availability": "free_action"
     }
   ],
