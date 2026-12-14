@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
 
 private data class Snapshot(
     val wallet: JSONObject,
+    val ledger: JSONArray,
+    val budgetLedger: JSONArray,
     val rules: JSONObject,
     val progress: JSONObject,
     val orders: JSONArray,
@@ -105,7 +107,9 @@ private class ReadApi(base: String, private val token: String) {
     }
     suspend fun load(): Snapshot = withContext(Dispatchers.IO) {
         val wallet=JSONObject(get("/wallet"))
-        Snapshot(wallet, JSONObject(get("/rules")),
+        Snapshot(wallet, JSONArray(get("/ledger")),
+            if(wallet.has("budget")) JSONArray(get("/admin/budget-ledger")) else JSONArray(),
+            JSONObject(get("/rules")),
             JSONObject(get("/progress")), JSONArray(get("/orders")),
             JSONObject(get("/game/cards")), JSONArray(get("/draws")),
             JSONArray(get("/fees")), JSONArray(get("/refunds")), JSONArray(get("/game/plans")),
@@ -367,7 +371,7 @@ private fun WishPlanet() {
                     TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘") + if(data.admin) listOf("用户") else emptyList()
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘","积分流水") + if(data.admin) listOf("用户") else emptyList()
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
@@ -583,6 +587,66 @@ private fun WishPlanet() {
                             item { ChoiceWheelPanel(data.wheelChoices,data.admin,data.plans.objects().any{it.optString("state")=="open"},canAct,{tab=it},::propose) }
                         }
                         13 -> {
+                            item { Text("积分流水 · 最近200笔",fontWeight=FontWeight.Bold) }
+                            val rows=data.ledger.objects()
+                            if(rows.isEmpty()) item { Text("暂无积分流水") }
+                            items(rows,key={"ledger-"+it.optString("id")}) { row ->
+                                val battle=row.optInt("battle")
+                                val promo=row.optInt("promo")
+                                val heart=row.optInt("heart")
+                                val label=when(row.optString("kind")) {
+                                    "welcome"->"初始赠送积分"
+                                    "match"->"战绩结算"
+                                    "comfort"->"未中奖安慰积分"
+                                    "spin_reward"->"幸运结算奖励"
+                                    "fee_principal"->"陪玩费转换本金"
+                                    "refund_hold"->"申请退款锁定本金"
+                                    "refund_cancel"->"取消退款返还本金"
+                                    "exchange"->"商城兑换"
+                                    "exchange_cancel"->"取消订单返还"
+                                    "claim"->"自选奖池兑奖"
+                                    "card_buy"->"购买道具"
+                                    "game_choice"->"自愿挑战扣分"
+                                    "achievement"->"领取成就"
+                                    "fee_bonus"->"费用赠送积分释放"
+                                    else->row.optString("kind")
+                                }
+                                fun signed(n:Int)=if(n>0) "+$n" else n.toString()
+                                Panel {
+                                    Text(label,fontWeight=FontWeight.Bold)
+                                    Text(row.optString("day")+" · "+row.optString("week"),style=MaterialTheme.typography.bodySmall)
+                                    Text("战绩积分 ${signed(battle)} · 奖励积分 ${signed(promo)} · 心愿本金 ${signed(heart)}")
+                                    if(row.optString("ref").isNotBlank()) Text("关联记录："+row.optString("ref").take(18),style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            if(data.admin) {
+                                item { Text("奖励预算流水 · 管理员可见",fontWeight=FontWeight.Bold) }
+                                val budgets=data.budgetLedger.objects()
+                                if(budgets.isEmpty()) item { Text("暂无预算流水") }
+                                items(budgets,key={"budget-"+it.optString("id")}) { row ->
+                                    val amount=row.optInt("amount")
+                                    val signed=if(amount>0) "+$amount" else amount.toString()
+                                    val label=when(row.optString("kind")) {
+                                        "initial_funding"->"初始奖励预算"
+                                        "migration_opening_balance"->"旧账预算期初余额"
+                                        "fund"->"管理员追加预算"
+                                        "exchange_reserve"->"商城兑换预留"
+                                        "exchange_cancel"->"取消商城订单返还"
+                                        "free_draw_reserve"->"每日免费抽奖预留"
+                                        "custom_draw_reserve"->"自选奖池中奖预留"
+                                        "custom_draw_decline"->"放弃中奖返还预算"
+                                        else->row.optString("kind")
+                                    }
+                                    Panel {
+                                        Text(label,fontWeight=FontWeight.Bold)
+                                        Text("预算变动 $signed 积分")
+                                        Text(row.optString("created"),style=MaterialTheme.typography.bodySmall)
+                                        if(row.optString("ref").isNotBlank()) Text("关联记录："+row.optString("ref").take(18),style=MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                        14 -> {
                             if(data.admin) {
                                 val profiles=data.accounts.objects()
                                 val bound=profiles.any{it.optString("state")=="active"}
