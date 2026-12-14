@@ -159,10 +159,9 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
         def f(c):
             w=wallet(c); price=p['points']; promo=min(w['promo'],price); battle=min(w['battle'],price-promo); heart=price-promo-battle
             if heart and (not body.use_heart or w['heart']<heart): fail(409,'insufficient points or principal not authorized')
-            reserve(c,price-heart); oid=order(c,p,'exchange'); bonus=allocate_principal(c,heart,True) if heart else 0
+            reserve(c,price-heart); oid=order(c,p,'exchange')
             change(c,'exchange',oid,battle=-battle,promo=-promo,heart=-heart)
-            if bonus: change(c,'fee_bonus',oid,promo=bonus)
-            return {'order_id':oid,'wallet':public_wallet(c),'heart_used':heart,'bonus_released':bonus}
+            return {'order_id':oid,'wallet':public_wallet(c),'heart_used':heart,'bonus_released':0}
         return once(role,key,{'op':'exchange',**body.model_dump()},f)
     @app.post('/draw/free')
     def free(key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
@@ -216,13 +215,30 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
     @app.get('/orders')
     def orders(role=Depends(auth)):
         with tx() as c: return [dict(r) for r in c.execute('SELECT * FROM orders ORDER BY rowid DESC LIMIT 200')]
+    @app.post('/orders/{order_id}/cancel')
+    def cancel_order(order_id:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player')
+        def f(c):
+            r=c.execute("SELECT * FROM orders WHERE id=? AND state='pending' AND source='exchange'",(order_id,)).fetchone()
+            if not r: fail(409,'exchange order not pending')
+            original=c.execute("SELECT battle,promo,heart FROM ledger WHERE kind='exchange' AND ref=?",(order_id,)).fetchone()
+            if not original: fail(409,'exchange ledger missing')
+            b,p,h=(-original['battle'],-original['promo'],-original['heart'])
+            c.execute("UPDATE orders SET state='cancelled' WHERE id=?",(order_id,))
+            c.execute('UPDATE wallet SET budget=budget+? WHERE id=1',(b+p,))
+            change(c,'exchange_cancel',order_id,battle=b,promo=p,heart=h)
+            return {'state':'cancelled','wallet':public_wallet(c)}
+        return once(role,key,{'op':'exchange_cancel','id':order_id},f)
     @app.post('/admin/orders/{order_id}/fulfill')
     def fulfill(order_id:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         permit(role,'admin')
         def f(c):
             n=c.execute("UPDATE orders SET state='fulfilled' WHERE id=? AND state='pending'",(order_id,)).rowcount
             if n!=1: fail(409,'order not pending')
-            return {'state':'fulfilled','order_id':order_id}
+            original=c.execute("SELECT heart FROM ledger WHERE kind='exchange' AND ref=?",(order_id,)).fetchone()
+            bonus=allocate_principal(c,-original['heart'],True) if original and original['heart']<0 else 0
+            if bonus: change(c,'fee_bonus',order_id,promo=bonus)
+            return {'state':'fulfilled','order_id':order_id,'bonus_released':bonus}
         return once(role,key,{'op':'fulfill','id':order_id},f)
     return app
 
