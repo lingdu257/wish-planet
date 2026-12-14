@@ -4,6 +4,7 @@ import hmac
 import secrets
 from datetime import timedelta
 from fastapi import Header, Depends, Response
+from . import accounts
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS auth_sessions(
@@ -29,6 +30,13 @@ def register(app, tx, fail, now, hashes, allow_legacy=False):
         h=digest(value)
         return next((r for r,v in hashes.items() if hmac.compare_digest(h,v)),None)
 
+    def issue(c,role,marker):
+        token='wp_'+secrets.token_urlsafe(32)
+        expires=int((now()+TTL).timestamp())
+        c.execute('INSERT INTO auth_sessions VALUES(?,?,?,?) ON CONFLICT(role) DO UPDATE SET token_hash=excluded.token_hash,expires=excluded.expires,login_hash=excluded.login_hash',
+                  (role,digest(token),expires,marker))
+        return {'role':role,'token':token,'expires_at':expires}
+
     def auth(authorization:str=Header(default='')):
         value=bearer(authorization)
         if allow_legacy:
@@ -37,20 +45,22 @@ def register(app, tx, fail, now, hashes, allow_legacy=False):
         with tx() as c:
             row=c.execute('SELECT role,login_hash FROM auth_sessions WHERE token_hash=? AND expires>?',
                           (digest(value),int(now().timestamp()))).fetchone()
-            if not row or not hmac.compare_digest(row['login_hash'],hashes[row['role']]): fail(401,'session invalid or expired')
+            if not row: fail(401,'session invalid or expired')
+            marker=row['login_hash']
+            active=c.execute("SELECT device_hash FROM account_profiles WHERE state='active'").fetchone()
+            expected='device:'+active['device_hash'] if row['role']=='player' and active else hashes[row['role']]
+            if not hmac.compare_digest(marker,expected): fail(401,'session invalid or expired')
             return row['role']
 
     @app.post('/auth/login')
     def login(response:Response,authorization:str=Header(default='')):
         role=code_role(bearer(authorization))
         if not role: fail(401,'invalid login code')
-        token='wp_'+secrets.token_urlsafe(32)
-        expires=int((now()+TTL).timestamp())
         with tx() as c:
-            c.execute('INSERT INTO auth_sessions VALUES(?,?,?,?) ON CONFLICT(role) DO UPDATE SET token_hash=excluded.token_hash,expires=excluded.expires,login_hash=excluded.login_hash',
-                      (role,digest(token),expires,hashes[role]))
+            if role=='player' and c.execute("SELECT 1 FROM account_profiles WHERE state='active'").fetchone(): fail(401,'use registered device')
+            result=issue(c,role,hashes[role])
         response.headers['Cache-Control']='no-store'
-        return {'role':role,'token':token,'expires_at':expires}
+        return result
 
     @app.get('/auth/me')
     def me(role=Depends(auth)):
@@ -63,4 +73,5 @@ def register(app, tx, fail, now, hashes, allow_legacy=False):
             c.execute('DELETE FROM auth_sessions WHERE token_hash=?',(digest(value),))
         return {'logged_out':True}
 
+    accounts.register(app,tx,fail,now,auth,issue)
     return auth
