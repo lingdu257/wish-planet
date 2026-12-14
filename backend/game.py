@@ -23,7 +23,7 @@ SOCIAL = {16,17,18,19,20,21,22}
 ACTIVE = set(SHIELDS) | set(BOOSTS) | SOCIAL | {12,13,14,15,23}
 PENALTIES = {1:2,2:5,3:10,4:15}
 VAULT_LEVEL = {2:'N',3:'R',4:'SR'}
-VAULT_GOALS = {'N':(6,100),'R':(8,5),'SR':(10,3)}
+VAULT_GOALS = {'N':(6,100),'R':(8,5),'SR':(10,3),'SSR':(12,1)}
 
 def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, fail, periods, now, cap):
     import json
@@ -130,7 +130,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
         reason:Literal['missed_agreed_task','teamwork_rule','optional_challenge']
         task:int|None=Field(default=None,ge=0,le=39,strict=True)
     class Response(BaseModel):
-        choice:Literal['decline','entertainment','points','virtual_collection']
+        choice:Literal['decline','entertainment','points','virtual_collection','virtual_collection_ssr']
         shield:bool=False
     class Finish(BaseModel):
         completed:bool
@@ -224,12 +224,14 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                 deduction=max(0,amount-(SHIELDS[shield['code']] if body.shield else 0));use=bool(body.shield and amount)
                 if deduction: change(c,'game_choice',match_id,battle=-deduction)
             elif body.shield: fail(422,'shield applies only to voluntary points choice')
-            if body.choice=='virtual_collection':
+            if body.choice in ('virtual_collection','virtual_collection_ssr'):
                 if r['level'] not in VAULT_LEVEL: fail(422,'virtual collection unavailable at this level')
+                if body.choice=='virtual_collection_ssr' and r['level']!=4: fail(422,'SSR is an optional P4 collection')
+                level='SSR' if body.choice=='virtual_collection_ssr' else VAULT_LEVEL[r['level']]
                 if get(c,"SELECT COUNT(*) FROM game_vault WHERE state='open'")[0]>=5: fail(409,'virtual collection full')
-                ident=uuid4().hex;c.execute("INSERT INTO game_vault VALUES(?,?,?,?,'open',?)",(ident,match_id,VAULT_LEVEL[r['level']],f'虚拟收藏·{VAULT_LEVEL[r["level"]]}',now().isoformat()))
+                ident=uuid4().hex;c.execute("INSERT INTO game_vault VALUES(?,?,?,?,'open',?)",(ident,match_id,level,f'虚拟收藏·{level}',now().isoformat()))
             if shield: release(c,shield['id'],use)
-            state={'decline':'declined','points':'settled','entertainment':'accepted','virtual_collection':'settled'}[body.choice]
+            state={'decline':'declined','points':'settled','entertainment':'accepted','virtual_collection':'settled','virtual_collection_ssr':'settled'}[body.choice]
             c.execute('UPDATE game_offers SET state=?,deduction=? WHERE match_id=?',(state,deduction,match_id))
             return {'state':state,'deduction':deduction,'virtual_collection':ident,'wallet':public_wallet(c)}
         return once(role,key,{'op':'offer_choose','match_id':match_id,**body.model_dump()},f)
