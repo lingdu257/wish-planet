@@ -125,20 +125,30 @@ private fun WishPlanet() {
                 withContext(Dispatchers.IO) { store.save(action) }
                 when (val reply = sendAction(address, credential, action)) {
                     is ActionReply.Success -> {
-                        withContext(Dispatchers.IO) { store.clear(action) }
-                        pending = null
                         val prize = reply.value.optJSONObject("prize")?.optString("name").orEmpty()
-                        notice = if (prize.isNotBlank()) "服务器返回：$prize"
-                            else if (action.path.startsWith("/draw/") && reply.value.optString("state") == "miss") "本次未抽中，未扣积分。"
-                            else "已完成：" + action.label
+                        val receipt = when {
+                            action.path == "/draw/custom" && reply.value.optString("state") == "offer" ->
+                                "抽中兑换机会：$prize（尚未扣积分）"
+                            action.path == "/draw/custom" && reply.value.optString("state") == "miss" ->
+                                "本次未抽中，未扣积分。"
+                            action.path == "/draw/free" && prize.isBlank() ->
+                                "本次未抽中实物，安慰积分 " + reply.value.optInt("comfort")
+                            prize.isNotBlank() -> "服务器返回奖励：$prize"
+                            action.path == "/admin/matches" -> "本局实际入账 " + reply.value.optInt("earned") + " 积分"
+                            else -> "已完成：" + action.label
+                        }
+                        withContext(Dispatchers.IO) { store.finish(action, receipt) }
+                        pending = null
+                        notice = receipt
                         try { snapshot = ReadApi(address, credential).load() }
                         catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (_: Exception) { error = "操作已确认成功，但刷新失败；请刷新，不要重复提交。"; snapshot = null }
                     }
                     is ActionReply.Rejected -> {
-                        withContext(Dispatchers.IO) { store.clear(action) }
+                        val receipt = "服务器拒绝本次操作（HTTP ${reply.code}）。请刷新并检查余额、次数或权限。"
+                        withContext(Dispatchers.IO) { store.finish(action, receipt) }
                         pending = null
-                        error = "服务器拒绝本次操作（HTTP ${reply.code}）。请刷新并检查余额、次数或权限。"
+                        error = receipt
                         snapshot = null
                     }
                     ActionReply.Uncertain -> error = "结果暂未确认。请使用原请求编号重试，不要重新发起交易。"
@@ -154,8 +164,10 @@ private fun WishPlanet() {
         error = ""
         scope.launch {
             try {
-                val stored = withContext(Dispatchers.IO) { ActionStore(context, base, token).read() }
+                val store = ActionStore(context, base, token)
+                val (stored, receipt) = withContext(Dispatchers.IO) { store.read() to store.lastReceipt() }
                 pending = stored
+                if (receipt.isNotBlank()) notice = "最近回执：" + receipt
                 snapshot = ReadApi(base, token).load()
             }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -176,6 +188,9 @@ private fun WishPlanet() {
                     Text("待确认操作：" + action.label, fontWeight = FontWeight.Bold)
                     Text("仅使用原请求编号重试。")
                     Button(onClick = { execute(action) }, enabled = !busy) { Text("重试原请求") }
+                    TextButton(onClick = {
+                        pending = null; snapshot = null; token = ""; tab = 0; notice = ""; error = ""
+                    }, enabled = !busy) { Text("退出连接（保留已保存的请求）") }
                 }
             }
             confirmation?.let { action ->
@@ -197,7 +212,7 @@ private fun WishPlanet() {
                         modifier = Modifier.fillMaxWidth())
                     Button(onClick = { refresh() }, enabled = !busy && base.isNotBlank() && token.length >= 32,
                         modifier = Modifier.fillMaxWidth()) { Text(if (busy) "正在读取…" else "连接并读取") }
-                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Text("本版支持奖励业务联调；无照片采集功能。真实交易以服务器确认结果为准。")
             } else {
