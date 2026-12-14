@@ -95,3 +95,18 @@ def test_unique_fulfilled_foods(c):
         assert read(c)['stats']['foods']==min(i,1)
         post(c,f"/admin/orders/{r['order_id']}/fulfill",key=f'fulfill-food-{i}',role='admin')
     assert read(c)['stats']['foods']==1
+
+
+def test_wish_badge_is_snapshotted_before_later_spending(c):
+    choose(c,prize='G08')
+    assert read(c)['wishes'][0]['badges']==[]
+    # Three valid matches cross 25% using reward points only.
+    for i in range(1,4):
+        assert match(c,i,kills=20).status_code==200
+    assert c.get('/wallet',headers=h()).json()['battle']+c.get('/wallet',headers=h()).json()['promo']>=113
+    # Spend enough reward points to fall below the 25% live-progress line.
+    for code in (9,10,11):
+        assert post(c,'/game/cards/buy',{'code':code},f'wish-spend-{code}').status_code==200
+    current=read(c)['wishes'][0]
+    assert current['progress']<25
+    assert current['badges']==[25]
