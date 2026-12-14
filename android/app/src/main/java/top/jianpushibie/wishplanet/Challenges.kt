@@ -78,7 +78,7 @@ internal fun ChallengeRecord(row:JSONObject,rules:JSONObject,admin:Boolean,enabl
         Text(name,fontWeight=FontWeight.Bold)
         Text("P$level · "+when(state){
             "offered"->"等待选择";"accepted"->"已接受";"declined"->"已拒绝"
-            "withdrawn"->"已退出";"completed"->"已完成";"settled"->"已处理"
+            "withdrawn"->"已退出";"upgraded"->"已转为额外奖励任务";"completed"->"已完成";"settled"->"已处理"
             "expired"->"已过期";else->"未知状态"
         })
         if(!admin&&safe&&state=="offered"){
