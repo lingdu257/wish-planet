@@ -19,7 +19,7 @@ import org.json.JSONArray
 private fun JSONArray?.spinRows(): List<JSONObject> =
     if(this==null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
-private val truthQuestions=listOf(
+internal val truthQuestions=listOf(
     "你最喜欢吃什么东西？","你最喜欢什么颜色？","你喜欢猫还是狗？","最近有什么开心的事情？",
     "你最喜欢哪个季节？","你平时最喜欢喝什么？","你最想去哪里旅游？","你有什么奇怪的小习惯？",
     "你喜欢惊喜还是提前安排？","你最喜欢收到什么礼物？",
@@ -37,17 +37,30 @@ private val truthQuestions=listOf(
     "你最想体验哪一种心愿奖励？","你希望我以后少做什么事情？","你想和我分享什么有趣的经历？",
     "自由提出一个双方都愿意讨论的问题。"
 )
-private val questionWeights=listOf(25,25,20,20,10)
-private fun chooseQuestion():String {
-    var n=kotlin.random.Random.nextInt(100)
-    var group=0
-    for(i in questionWeights.indices) {
-        n-=questionWeights[i]
-        if(n<0){group=i;break}
-    }
-    return truthQuestions[group*10+kotlin.random.Random.nextInt(10)]
-}
+internal val truthThemes=listOf("日常","兴趣","性格","相处","自由")
 
+@Composable
+private fun TopicPreset(spin:JSONObject,enabled:Boolean,propose:(String,JSONObject,String)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var selected by remember { mutableIntStateOf(-1) }
+    val preset=spin.optInt("next_designated_question",-1)
+    Text("下一次真心话 · 指定模式",fontWeight=FontWeight.Bold)
+    Text(truthQuestions.getOrNull(preset)?.let{"当前指定：$it"} ?: "当前使用随机选题")
+    Box {
+        OutlinedButton(enabled=enabled,onClick={expanded=true},modifier=Modifier.fillMaxWidth()){
+            Text(truthQuestions.getOrNull(selected) ?: "选择下一次指定题目")
+        }
+        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false},modifier=Modifier.heightIn(max=360.dp)){
+            truthQuestions.forEachIndexed { i,q -> DropdownMenuItem(text={Text(q)},onClick={selected=i;expanded=false}) }
+        }
+    }
+    Button(enabled=enabled&&selected in truthQuestions.indices,onClick={
+        propose("/spin/topic-preset",JSONObject().put("question",selected),"设置下一次真心话的指定选题邀请："+truthQuestions[selected])
+    }){Text("保存指定题目")}
+    OutlinedButton(enabled=enabled&&preset>=0,onClick={
+        propose("/spin/topic-preset",JSONObject().put("question",JSONObject.NULL),"取消下次指定题目，恢复随机模式")
+    }){Text("恢复随机")}
+}
 @Composable
 internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
                                   propose:(String,JSONObject,String)->Unit) {
@@ -63,13 +76,13 @@ internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
                 Text("$pending 次可开启",color=Color.White,style=MaterialTheme.typography.headlineMedium)
             }
         }
-        Text("每5局分组随机出现2～3次真心话；每7次提问权随机分配老板5次、陪玩2次。")
-        Text("其余结果随机奖励1～10积分，积分越高越稀有。真心话可免费跳过。")
+        Text("随机获得1～10积分或真心话。双方都有提问机会，老板提问机会较多。")
+        WheelGraphic(listOf("真心话","积分","真心话","积分","积分","积分"),0f,Modifier.fillMaxWidth().heightIn(max=230.dp))
         if(!admin) {
             Button(enabled=enabled&&pending>0,onClick={
                 propose("/spin/claim",JSONObject(),"免费开启最早一局结算转盘；不扣积分。")
             },modifier=Modifier.fillMaxWidth()){Text("开启免费抽奖")}
-        } else Text("由陪玩端开启抽奖；刷新可查看结果。")
+        } else { Text("由陪玩端开启抽奖；刷新可查看结果。"); TopicPreset(spin,enabled,propose) }
         if(deferred>0) {
             Text("待发放积分：$deferred · 超过当日/当周额度的奖励保留。")
             if(!admin) OutlinedButton(enabled=enabled,onClick={
@@ -88,8 +101,8 @@ internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
     val kind=row.optString("kind")
     val state=row.optString("state")
     val asker=row.optString("asker")
-    val canAsk=(admin&&asker=="admin")||(!admin&&asker=="player")
-    var question by remember(id){mutableStateOf("")}
+    val question=row.optInt("question",-1)
+    val suggestion=row.optInt("suggestion",-1)
     Panel {
         if(kind=="points") {
             Text("幸运积分 +"+row.optInt("points"),fontWeight=FontWeight.Bold,
@@ -102,18 +115,28 @@ internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
                 style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary)
             Text(when(state){"completed"->"已结束";"skipped"->"已跳过";else->"自愿交流"})
             if(state=="revealed"&&id.matches(Regex("[A-Za-z0-9_-]{8,128}"))){
-                Text("可以自由提问，也可以免费更换或跳过；不记录回答，不影响陪玩费或积分。")
-                if(canAsk){
-                    OutlinedButton(enabled=enabled,onClick={question=chooseQuestion()}){Text(if(question.isEmpty()) "随机选题" else "免费换题")}
-                    if(question.isNotEmpty()) Text(question)
-                } else Text("本次由对方提问。")
+                if(question in truthQuestions.indices) {
+                    Text(if(row.optString("mode")=="designated") "管理员指定" else "随机选题")
+                    Text(truthQuestions[question],style=MaterialTheme.typography.titleMedium)
+                }
+                if(!admin){
+                    Button(enabled=enabled,onClick={
+                        propose("/spin/$id/topic",JSONObject().put("designated",false).put("replace",question>=0),"开启真心话选题转盘")
+                    },modifier=Modifier.fillMaxWidth()){Text(if(question<0)"开启第二轮转盘" else "换题")}
+                    if(suggestion in truthQuestions.indices && question<0){
+                        Text("管理员指定题目："+truthQuestions[suggestion])
+                        OutlinedButton(enabled=enabled,onClick={
+                            propose("/spin/$id/topic",JSONObject().put("designated",true),"接受指定题目："+truthQuestions[suggestion])
+                        }){Text("接受指定题目")}
+                    }
+                } else if(question<0) Text("等待陪玩开启第二轮转盘")
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Button(enabled=enabled,onClick={
                         propose("/spin/$id/finish",JSONObject().put("completed",true),"结束双方自愿的真心话交流。")
                     }){Text("结束交流")}
                     OutlinedButton(enabled=enabled,onClick={
                         propose("/spin/$id/finish",JSONObject().put("completed",false),"免费跳过真心话，不影响积分。")
-                    }){Text("免费跳过")}
+                    }){Text("结束互动")}
                 }
             }
         }
