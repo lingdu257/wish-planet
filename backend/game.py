@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS game_vault(id TEXT PRIMARY KEY, source_match TEXT UNI
 SHIELDS = {1:5, 2:10, 3:15, 4:25}
 BOOSTS = {9:1, 10:2, 11:0}
 SOCIAL = {16,17,18,19,20,21,22}
-ACTIVE = set(SHIELDS) | set(BOOSTS) | SOCIAL | {23}
+ACTIVE = set(SHIELDS) | set(BOOSTS) | SOCIAL | {12,13,23}
 PENALTIES = {1:2,2:5,3:10,4:15}
 VAULT_LEVEL = {2:'N',3:'R',4:'SR'}
 VAULT_GOALS = {'N':(6,100),'R':(8,5),'SR':(10,3)}
@@ -50,7 +50,9 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
         plan=get(c,"SELECT * FROM game_plans WHERE match_id=? AND state='open'",(body.match_id,))
         bonus=0; result={'contract_bonus':0,'card_bonus':0,'streak_bonus':0,'drops':[]}
         streak=get(c,'SELECT streak FROM game_progress WHERE id=1')[0]
-        next_streak=min(10,streak+1) if body.rank==1 else 0
+        card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='reserved' AND match_id=?",(plan['card_id'],body.match_id)) if plan and plan['card_id'] else None
+        guarded=bool(card and card['code']==12 and body.rank!=1 and streak>0)
+        next_streak=min(10,streak+1) if body.rank==1 else (streak if guarded else 0)
         streak_bonus=rules['streak'][next_streak]-rules['streak'][streak] if body.rank==1 else 0
         c.execute('UPDATE game_progress SET streak=? WHERE id=1',(next_streak,))
         result['streak_bonus']=streak_bonus; bonus+=streak_bonus
@@ -65,10 +67,11 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                 v=get(c,"SELECT * FROM game_vault WHERE id=? AND state='open'",(plan['vault_id'],))
                 if v:
                     k,r=VAULT_GOALS[v['level']]
-                    restored=body.kills>=k and body.rank<=r
+                    discounted=(k*7+9)//10 if card and card['code']==13 else k
+                    restored=body.kills>=discounted and body.rank<=r
+                    result['vault_discount_used']=bool(restored and discounted<k and body.kills<k)
                     if restored: c.execute("UPDATE game_vault SET state='restored' WHERE id=?",(v['id'],))
                     result['vault_restored']=restored
-            card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='reserved'",(plan['card_id'],)) if plan['card_id'] else None
             if card:
                 code=card['code']
                 if code in BOOSTS:
@@ -77,6 +80,11 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                     result['card_bonus']=benefit
                     if benefit: bonus+=b
                     release(c,card['id'],consume=benefit>0)
+                elif code==12:
+                    result['streak_guard_used']=guarded
+                    release(c,card['id'],consume=guarded)
+                elif code==13:
+                    release(c,card['id'],consume=result.get('vault_discount_used',False))
                 elif code in SOCIAL:
                     # Both participants must agree; no score impact or forced instruction.
                     release(c,card['id'],consume=bool(body.social_completed and plan['state']=='open'))
@@ -142,9 +150,12 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
             if body.card_id:
                 card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='owned'",(body.card_id,))
                 if not card: fail(409,'card unavailable')
+                if card['code']==13 and not body.vault_id: fail(409,'collection recovery required for this card')
                 c.execute("UPDATE game_cards SET state='reserved',match_id=? WHERE id=?",(body.match_id,body.card_id))
             c.execute("INSERT INTO game_plans VALUES(?,?,?,?,'open',NULL,?)",(body.match_id,body.tier,body.card_id,body.vault_id,now().isoformat()))
-            return {'match_id':body.match_id,'state':'open','contract':rules['contracts'][body.tier-1] if body.tier else None,'failure_deduction':0,'vault_goal':VAULT_GOALS[v['level']] if body.vault_id else None}
+            goal=VAULT_GOALS[v['level']] if body.vault_id else None
+            if goal and body.card_id and card['code']==13: goal=((goal[0]*7+9)//10,goal[1])
+            return {'match_id':body.match_id,'state':'open','contract':rules['contracts'][body.tier-1] if body.tier else None,'failure_deduction':0,'vault_goal':goal}
         return once(role,key,{'op':'game_plan',**body.model_dump()},f)
     @app.post('/game/plans/{match_id}/cancel')
     def cancel(match_id:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
