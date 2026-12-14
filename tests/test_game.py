@@ -193,7 +193,8 @@ def test_rare_catalog_is_visible_but_not_sold(c):
     rare=get(c,'/rules')['rare_cards']
     assert len(rare)==8 and len({r['id'] for r in rare})==8
     assert [r['rarity'] for r in rare]==['SR','SR','SSR','SSR','SSR','SSR','UR','UR']
-    assert all(r['availability']=='preview_only' and not r['paid'] for r in rare)
+    assert all(not r['paid'] for r in rare)
+    assert {r['id'] for r in rare if r['availability']=='milestone_only'}=={'R01','R02','R06','R08'}
     assert buy(c,24,'rare-not-sold').status_code==422
 
 
@@ -437,3 +438,67 @@ def test_reward_task_persists_after_restart(tmp_path):
     assert match(second,3,kills=5,rank=100).json()['game']['reward_task']['bonus']==5
     assert reward_task(second,tid)['state']=='completed'
     assert card(second,ident)['state']=='used'
+
+
+def rare_claim(c,code,key):
+    return post(c,'/game/cards/rare-claim',key=key,data={'code':code})
+
+def test_rare_gold_real_milestone_once_and_effect(tmp_path):
+    db=tmp_path/'rare-gold.db'
+    c=TestClient(create_app(db,'a'*40,'b'*40,100000))
+    assert rare_claim(c,24,'rare-before-goal').status_code==409
+    assert post(c,'/game/cards/rare-claim','admin','rare-admin-forbidden',{'code':24}).status_code==403
+    for i in range(1,11):
+        assert match(c,i,kills=0,rank=100).status_code==200
+    before=get(c,'/wallet')
+    assert next(x for x in get(c,'/game/cards')['rare_catalog'] if x['code']==24)['claimable']
+    out=rare_claim(c,24,'rare-gold-claim')
+    assert out.status_code==200
+    ident=out.json()['card_id']
+    assert get(c,'/wallet')==before
+    assert rare_claim(c,24,'rare-gold-claim').json()==out.json()
+    assert rare_claim(c,24,'rare-gold-replay').status_code==409
+    assert plan(c,11,card_id=ident).status_code==200
+    assert match(c,11,kills=0,rank=100).json()['game']['card_bonus']==0
+    assert card(c,ident)['state']=='owned'
+    assert plan(c,12,card_id=ident).status_code==200
+    c=TestClient(create_app(db,'a'*40,'b'*40,0))
+    result=match(c,12,kills=4,rank=100).json()
+    assert result['earned']==8 and result['game']['card_bonus']==4
+    assert card(c,ident)['state']=='used'
+    assert rare_claim(c,24,'rare-after-use').status_code==409
+
+
+def test_starlight_rare_guard(c,monkeypatch):
+    monkeypatch.setitem(__import__('backend.game',fromlist=['RARE_MILESTONES']).RARE_MILESTONES,25,1)
+    match(c,1,kills=0,rank=1)
+    ident=rare_claim(c,25,'rare-guard-claim').json()['card_id']
+    assert plan(c,2,card_id=ident).status_code==200
+    assert match(c,2,kills=0,rank=100).json()['game']['streak_guard_used']
+    assert card(c,ident)['state']=='used'
+    assert match(c,3,kills=0,rank=1).json()['game']['streak_bonus']==2
+
+
+@pytest.mark.parametrize('code,prize,price,discount',[(29,'G01',16,4),(31,'G01',0,20)])
+def test_rare_coupons_atomic_free_or_discounted_order(c,monkeypatch,code,prize,price,discount):
+    monkeypatch.setitem(__import__('backend.game',fromlist=['RARE_MILESTONES']).RARE_MILESTONES,code,1)
+    match(c,1,kills=0,rank=100)
+    ident=rare_claim(c,code,'rare-coupon-claim').json()['card_id']
+    before=get(c,'/wallet')
+    budget=c.get('/wallet',headers=headers('admin','read-budget')).json()['budget']
+    assert plan(c,2,card_id=ident).status_code==409
+    body={'prize_id':prize,'discount_card_id':ident,'expected_price':price,'expected_heart':0}
+    r=post(c,'/shop/exchange',key='rare-coupon-order',data=body)
+    assert r.status_code==200 and r.json()['discount']==discount
+    oid=r.json()['order_id']
+    assert card(c,ident)['state']=='reserved'
+    assert post(c,'/shop/exchange',key='rare-coupon-double',data=body).status_code==409
+    assert get(c,'/wallet')['promo']==before['promo']-price
+    assert c.get('/wallet',headers=headers('admin','read-budget')).json()['budget']==budget-20
+    assert post(c,f'/orders/{oid}/cancel',key='rare-coupon-cancel').status_code==200
+    assert get(c,'/wallet')==before and card(c,ident)['state']=='owned'
+    assert c.get('/wallet',headers=headers('admin','read-budget')).json()['budget']==budget
+    oid=post(c,'/shop/exchange',key='rare-coupon-reorder',data=body).json()['order_id']
+    assert post(c,f'/admin/orders/{oid}/fulfill','admin','rare-coupon-fulfill').status_code==200
+    assert card(c,ident)['state']=='used'
+    assert rare_claim(c,code,'rare-coupon-reclaim').status_code==409
