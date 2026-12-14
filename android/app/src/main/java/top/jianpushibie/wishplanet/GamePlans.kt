@@ -19,7 +19,7 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
                             propose: (String,JSONObject,String)->Unit) {
     val existing = plans.rows().firstOrNull { it.optString("state")=="open" }
     val catalog=cards.optJSONArray("catalog").rows().associateBy { it.optInt("code") }
-    val inventory=cards.optJSONArray("inventory").rows().filter { it.optString("state")=="owned" && it.optInt("code") !in listOf(13,14) }
+    val inventory=cards.optJSONArray("inventory").rows().filter { it.optString("state")=="owned" && it.optInt("code") !in listOf(5,6,7,8,13,14) }
     val contracts=rules.optJSONArray("contracts").rows()
     var matchId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var tier by remember { mutableIntStateOf(0) }
@@ -97,5 +97,84 @@ internal fun GamePlanRecord(plan: JSONObject, enabled:Boolean,
                 propose("/game/plans/$id/cancel",JSONObject(),"取消未结算计划；已装备道具按服务端规则返还。")
             }){Text("取消计划")}
         }
+    }
+}
+
+
+@Composable
+internal fun RewardTaskPanel(admin:Boolean,cards:JSONObject,plans:JSONArray,offers:JSONArray,
+                             rules:JSONObject,enabled:Boolean,propose:(String,JSONObject,String)->Unit) {
+    val catalog=cards.optJSONArray("catalog").rows().associateBy{it.optInt("code")}
+    val inventory=cards.optJSONArray("inventory").rows().filter{it.optString("state")=="owned"&&it.optInt("code") in 5..8}
+    val tasks=cards.optJSONArray("reward_tasks").rows()
+    val active=tasks.firstOrNull{it.optString("state") in listOf("ready","reserved")}
+    val openPlan=plans.rows().any{it.optString("state")=="open"}
+    val contracts=rules.optJSONArray("contracts").rows()
+    val failed=plans.rows().filter{p->
+        p.optString("state")=="settled"&&p.optInt("tier")>0&&
+        runCatching{JSONObject(p.optString("result")).has("contract_success")&&!JSONObject(p.optString("result")).getBoolean("contract_success")}.getOrDefault(false)
+    }.filter{p->tasks.none{it.optString("source_kind")=="retry"&&it.optString("source_match")==p.optString("match_id")}}
+    val accepted=offers.rows().filter{it.optString("state")=="accepted"}
+    var selection by remember{mutableStateOf("")}
+    var source by remember(selection){mutableStateOf("")}
+    var tier by remember(selection){mutableIntStateOf(0)}
+    var menu by remember{mutableStateOf(false)}
+    var sourcesOpen by remember{mutableStateOf(false)}
+    var tiersOpen by remember{mutableStateOf(false)}
+    val chosen=inventory.firstOrNull{it.optString("id")==selection}
+    val code=chosen?.optInt("code")?:0
+    val sources=if(code==5)failed else accepted
+    val sourceRow=sources.firstOrNull{it.optString("match_id")==source}
+    val goalTier=when(code){5->sourceRow?.optInt("tier")?:0;6->1;7->tier;8->sourceRow?.optInt("level")?:0;else->0}
+    val goal=contracts.getOrNull(goalTier-1)
+    Panel {
+        Text("额外奖励任务",fontWeight=FontWeight.Bold)
+        Text("使用道具获得额外任务机会；失败不扣分，普通退出无需道具。")
+        if(active!=null){
+            val g=active.optJSONObject("goal")
+            Text("当前任务：淘汰 "+(g?.optInt("kills")?:0)+" · 排名≤"+(g?.optInt("rank")?:100)+" · 奖励最多 "+(g?.optInt("bonus")?:0)+" 分")
+            Text(if(active.optString("state")=="ready")"待安排" else "已安排，等待战绩结算")
+            if(!admin&&active.optString("state")=="ready"){
+                Button(enabled=enabled&&!openPlan,onClick={
+                    propose("/game/plans",JSONObject().put("match_id",UUID.randomUUID().toString()).put("tier",0).put("reward_task_id",active.optString("id")),"确认下一局额外奖励任务；不叠加其他契约或装备。")
+                }){Text("安排下一局")}
+                TextButton(enabled=enabled,onClick={
+                    propose("/game/reward-tasks/"+active.optString("id")+"/release",JSONObject(),"放弃当前额外任务机会，不扣积分。已使用的机会卡不返还。")
+                }){Text("放弃任务")}
+            }
+        }
+        if(!admin&&inventory.isNotEmpty()){
+            Box{
+                OutlinedButton(enabled=enabled,onClick={menu=true}){Text(chosen?.let{catalog[it.optInt("code")]?.optString("name")}?: "选择任务道具")}
+                DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                    inventory.forEach{v->DropdownMenuItem(text={Text(catalog[v.optInt("code")]?.optString("name")?:"任务道具")},onClick={selection=v.optString("id");menu=false})}
+                }
+            }
+            if(code in listOf(5,6,8)&&active==null){
+                Box{
+                    OutlinedButton(enabled=enabled&&sources.isNotEmpty(),onClick={sourcesOpen=true}){Text(sourceRow?.let{"对局 "+it.optString("match_id").take(12)}?:if(code==5)"选择失败契约" else "选择已接受挑战")}
+                    DropdownMenu(expanded=sourcesOpen,onDismissRequest={sourcesOpen=false}){
+                        sources.take(30).forEach{v->DropdownMenuItem(text={Text(v.optString("match_id").take(18)+" · "+if(code==5)"契约 "+v.optInt("tier") else "挑战 P"+v.optInt("level"))},onClick={source=v.optString("match_id");sourcesOpen=false})}
+                    }
+                }
+            }
+            if(code==7&&active?.optString("state")=="ready"&&active.optString("source_kind")!="retry"&&active.optInt("rerolled")==0){
+                Box{
+                    OutlinedButton(enabled=enabled,onClick={tiersOpen=true}){Text(if(tier==0)"选择新任务等级" else "等级 $tier")}
+                    DropdownMenu(expanded=tiersOpen,onDismissRequest={tiersOpen=false}){
+                        (1..4).filter{it!=active.optInt("tier")}.forEach{v->DropdownMenuItem(text={Text("等级 $v · "+contracts.getOrNull(v-1)?.optInt("bonus")+" 分")},onClick={tier=v;tiersOpen=false})}
+                    }
+                }
+            }
+            if(goal!=null)Text("目标：淘汰 "+goal.optInt("kills")+" · 排名≤"+goal.optInt("rank")+" · 最多 "+goal.optInt("bonus")+" 分")
+            val valid=if(code==7)active?.optString("state")=="ready"&&active.optString("source_kind")!="retry"&&active.optInt("rerolled")==0&&tier in 1..4&&tier!=active.optInt("tier") else code in listOf(5,6,8)&&active==null&&sourceRow!=null
+            Button(enabled=enabled&&valid&&goal!=null,onClick={
+                val body=JSONObject().put("card_id",selection)
+                if(code==7)body.put("task_id",active?.optString("id")).put("tier",tier) else body.put("source_match",source)
+                propose("/game/reward-actions",body,"确认使用任务道具，生成或更换已明确展示的奖励任务。道具在机会生效时消耗。")
+            }){Text("确认使用道具")}
+        }
+        val past=tasks.filter{it.optString("state") !in listOf("ready","reserved")}.take(10)
+        past.forEach{t->Text("历史任务 · "+when(t.optString("state")){"completed"->"达标";"failed"->"未达标";"released"->"已放弃";else->t.optString("state")})}
     }
 }
