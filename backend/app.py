@@ -1,4 +1,4 @@
-"""Wish Planet RC4: single-pair local core. No media collection endpoints."""
+"""Wish Planet RC5: single-pair local core. No media collection endpoints."""
 import hashlib, hmac, json, os, secrets, sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 from fastapi import FastAPI, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from . import fees, game
+from . import fees, game, progress
 
 RULES=json.loads(Path(__file__).with_name('rules.json').read_text())
 PRIZES={p['id']:p for p in RULES['prizes']}
@@ -22,7 +22,7 @@ def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 def create_app(db_path, admin_token, player_token, initial_budget=0):
     if min(len(admin_token),len(player_token))<32 or hmac.compare_digest(admin_token,player_token):
         raise ValueError('distinct tokens of at least 32 characters required')
-    app=FastAPI(title='Wish Planet RC4',version='0.4.0',docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title='Wish Planet RC5',version='0.5.0',docs_url=None,redoc_url=None,openapi_url=None)
     @contextmanager
     def tx():
         c=sqlite3.connect(db_path,timeout=10,isolation_level=None)
@@ -46,6 +46,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
     ''')
     c.executescript(fees.SCHEMA)
     c.executescript(game.SCHEMA)
+    c.executescript(progress.SCHEMA)
     created=c.execute('INSERT OR IGNORE INTO wallet VALUES(1,0,50,0,?,0)',(initial_budget,)).rowcount
     if created:
         d,w=periods(); c.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?)',(uuid4().hex,d,w,'welcome',0,50,0,RULES['version'],'initial-welcome'))
@@ -66,7 +67,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
         c.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?)',(uuid4().hex,d,w,kind,battle,promo,heart,RULES['version'],ref))
     def gross(c,day,week):
         # gross receipts never reset on expenditure; match + free comfort count
-        rows=c.execute("SELECT COALESCE(SUM(CASE WHEN day=? THEN battle+promo ELSE 0 END),0),COALESCE(SUM(battle+promo),0) FROM ledger WHERE week=? AND kind IN ('match','comfort')",(day,week)).fetchone()
+        rows=c.execute("SELECT COALESCE(SUM(CASE WHEN day=? THEN battle+promo ELSE 0 END),0),COALESCE(SUM(battle+promo),0) FROM ledger WHERE week=? AND kind IN ('match','comfort','achievement')",(day,week)).fetchone()
         return tuple(rows)
     def cap(c,n,per_match=False):
         d,w=periods(); gd,gw=gross(c,d,w)
@@ -127,8 +128,9 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
     class Funding(BaseModel): points:int=Field(gt=0,le=1000000)
     allocate_principal=fees.register(app,auth,permit,tx,once,wallet,public_wallet,change,fail,periods,now)
     game_match=game.register(app,RULES,auth,permit,tx,once,wallet,public_wallet,change,fail,periods,now,cap)
+    progress.register(app,PRIZES,auth,permit,tx,once,wallet,change,fail,cap)
     @app.get('/health')
-    def health(): return {'status':'ok','version':'0.4.0'}
+    def health(): return {'status':'ok','version':'0.5.0'}
     @app.get('/rules')
     def rules(role=Depends(auth)): return RULES
     @app.get('/wallet')
