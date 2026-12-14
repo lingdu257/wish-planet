@@ -342,8 +342,8 @@
     {
       "name": "藏宝阁折扣卡",
       "price": 3,
-      "effect": "减免30%，最多10分且不低于原抵消分",
-      "availability": "preview_only"
+      "effect": "收藏恢复任务淘汰要求减少30%",
+      "availability": "active"
     },
     {
       "name": "商城优惠卡",
