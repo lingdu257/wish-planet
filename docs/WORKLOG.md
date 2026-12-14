@@ -263,3 +263,11 @@
 - Android Kotlin compile-only Run ID `49326142261`：BUILD SUCCESSFUL；没有生成APK。
 - 阶段04更新为50%，项目总进度更新为40.0%。
 - 新增D21：15号幸运宝箱卡V7价格为“掉落”，旧配置仍有5分数值；保持preview_only，不允许购买收费，激活前须明确drop-only目录和UI文案。
+
+
+### 阶段04补充｜库存限制、挑战分组与15号卡掉落语义
+- `tests/test_game.py`新增同类卡最多3张、背包最多12张、P1/P2/P3/P4随机挑战索引边界及40项目录数量测试。提交`50f826e4c94ac568cf9d8e3890c2149a60a31fc7`。
+- `backend/rules.json`将15号幸运宝箱卡价格字段从旧的5分改为0，并新增`price_label=仅免费掉落获得`、`acquisition=drop_only`；卡片仍preview_only，未启用尚未定义的额外奖励任务触发。提交`441e498f0e22d5c94a79cc6cb89a03d4df6c23a8`。
+- `tests/test_game.py`验证15号卡不可购买、价格为0且drop_only。提交`0754cce5d5d3a6c7019e35479083a5544bf5aba5`。
+- 后端最终Run ID `49328327081`：154 passed、0 failed，耗时16.80秒。
+- D21数据语义已修正；实际额外任务掉落仍依赖D18，不可把15号卡标成已启用。
