@@ -102,3 +102,20 @@ def test_custom_draw_weekly_quota_and_claim_cost(tmp_path,monkeypatch):
     assert second.status_code==200
     third=c.post('/draw/custom',headers=h(key='custom-quota-3'),json={'prize_ids':selected})
     assert third.status_code==409
+
+
+def test_all_33_prize_prices_and_odds_match_v7_pages_12_13():
+    expected=[
+        (20,30000,150000),(50,12000,60000),(100,6000,30000),(150,4000,20000),
+        (180,3333,16667),(250,2400,12000),(350,1714,8571),(450,1333,6667),
+        (500,1200,6000),(600,1000,5000),(880,682,3409),(980,612,3061),
+        (500,1200,6000),(600,1000,5000),(800,750,3750),(1200,347,1736),
+        (680,882,4412),(980,612,3061),(850,706,3529),(1000,600,3000),
+        (1300,273,1365),(1480,185,925),(1680,127,633),(1880,90,451),
+        (1680,127,633),(1780,106,532),(1980,77,386),(2380,45,223),
+        (2080,67,333),(2280,51,253),(2480,39,197),(2680,31,156),(2880,25,126)
+    ]
+    assert len(module.RULES['prizes'])==33
+    actual=[(p['points'],p['free_ppm'],p['custom_ppm']) for p in module.RULES['prizes']]
+    assert actual==expected
+    assert sum(x[1] for x in actual)==71614
