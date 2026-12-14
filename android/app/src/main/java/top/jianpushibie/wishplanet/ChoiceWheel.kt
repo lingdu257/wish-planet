@@ -118,7 +118,7 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
                             propose("/game/plans",body,"确认下一局计划："+last.optString("label"))
                         }){Text(if(hasOpenPlan)"已有下一局计划" else "用于下一局")}
                     }
-                    "challenge"->Text("挑战推荐已同步，双方可在挑战页面确认。")
+                    "challenge"->Text("挑战推荐已生成；前往挑战页面参考选择，仍需双方自愿确认。")
                 }
             }
             if(kind=="challenge") TextButton(onClick={goTo(8)}){Text("前往挑战")}
