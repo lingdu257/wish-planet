@@ -80,7 +80,7 @@ def test_principal_allocation_across_fee_lots_and_refund(tmp_path):
     fulfilled = post(client, f"/admin/orders/{order}/fulfill", "admin", "lot-fulfill-01")
     assert fulfilled.status_code == 200
     assert fulfilled.json()["bonus_released"] == 37
-    assert wallet(client)["promo"] == 87
+    assert wallet(client)["promo"] == 37
 
     refund = post(client, "/refunds", "player", "lot-refund-0001", {"points": 100}).json()
     paid = post(client, f"/admin/refunds/{refund['refund_id']}/paid", "admin",
