@@ -606,3 +606,89 @@ def test_truth_reversal_requires_both_participants_and_returns_on_decline(tmp_pa
     assert post(c,path+'/topic','admin','old-asker-rejected',{'designated':False}).status_code==403
     assert post(c,path+'/topic',key='new-asker-topic',data={'designated':False}).status_code==200
     assert get(c,'/wallet')==before
+
+
+@pytest.mark.parametrize('tier,kills,rank,bonus',[
+    (1,3,100,3),(2,5,100,5),(3,8,100,10),
+    (4,10,3,15),(5,12,1,25),(6,15,1,40)
+])
+def test_all_six_v7_contracts_exact_boundaries(c,tier,kills,rank,bonus):
+    rules=get(c,'/rules')
+    contract=rules['contracts'][tier-1]
+    assert (contract['kills'],contract['rank'],contract['bonus'])==(kills,rank,bonus)
+    plan(c,1,tier=tier)
+    result=match(c,1,kills=kills,rank=rank).json()
+    assert result['game']['contract_success'] is True
+    assert result['game']['contract_bonus']==bonus
+    assert result['earned']<=30
+    plan(c,2,tier=tier)
+    short=match(c,2,kills=max(0,kills-1),rank=rank).json()
+    assert short['game']['contract_success'] is False
+    assert short['game']['contract_bonus']==0
+
+
+def test_all_forty_challenges_match_v7_groups_and_random_wheel(c):
+    rules=get(c,'/rules')
+    groups=rules['penalties']
+    assert [len(g) for g in groups]==[12,14,10,4]
+    names=[name for group in groups for name in group]
+    assert len(names)==40 and len(set(names))==40
+    assert names[7]=='游戏内观察员'
+    categories=get(c,'/wheel/recommendations')['categories']
+    challenges=next(x for x in categories if x['kind']=='challenge')
+    assert [x['label'] for x in challenges['options']]==names
+    for level,group in enumerate(groups,1):
+        match(c,level)
+        start=sum(len(g) for g in groups[:level-1])
+        for offset,name in enumerate(group):
+            idx=start+offset
+            response=post(c,'/admin/game/offers','admin',f'challenge-{level:02}-{offset:02}',
+                {'match_id':f'match-id-{level:04}','level':level,'reason':'optional_challenge','task':idx})
+            assert response.status_code==200
+            assert response.json()['task']==idx
+            assert post(c,f'/game/offers/match-id-{level:04}/choose',key=f'decline-{level:02}-{offset:02}',
+                data={'choice':'decline'}).status_code==200
+            break
+        assert post(c,'/admin/game/offers','admin',f'bad-level-{level:02}',
+            {'match_id':f'match-id-{level:04}','level':level,'reason':'optional_challenge','task':start+len(group)}).status_code==409
+
+
+def test_double_contract_uses_two_distinct_tiers_and_one_shared_cap(c):
+    match(c,1,kills=20,rank=1)
+    ident=buy(c,26,'double-contract-card').json()['card_id']
+    result=plan(c,2,tier=2,extra_tier=5,card_id=ident)
+    assert result.status_code==200
+    assert result.json()['contract']['bonus']==5
+    assert result.json()['second_contract']['bonus']==25
+    assert plan(c,3,tier=2,extra_tier=2,card_id=ident).status_code==409
+    settled=match(c,2,kills=12,rank=1).json()
+    assert settled['game']['contract_bonus']==5
+    assert settled['game']['second_contract']=={'tier':5,'success':True,'bonus':25}
+    assert settled['earned']<=30
+    assert card(c,ident)['state']=='used'
+
+
+def test_double_contract_no_waste_returns_card_when_second_contract_capped(c):
+    match(c,1,kills=20,rank=1)
+    ident=buy(c,26,'double-contract-cap-card').json()['card_id']
+    plan(c,2,tier=1,extra_tier=2,card_id=ident)
+    result=match(c,2,kills=20,rank=1).json()
+    assert result['earned']==30
+    assert result['game']['second_contract']['bonus']==0
+    assert card(c,ident)['state']=='owned'
+
+
+def test_challenge_decline_and_withdraw_never_change_points(c):
+    match(c,1,kills=10,rank=1)
+    before=get(c,'/wallet')
+    assert offer(c,1,4,39).status_code==200
+    assert choose(c,1,'decline').json()['state']=='declined'
+    assert get(c,'/wallet')==before
+    match(c,2,kills=10,rank=1)
+    assert offer(c,2,3,26).status_code==200
+    assert choose(c,2,'entertainment').json()['state']=='accepted'
+    assert post(c,'/game/offers/match-id-0002/finish',key='challenge-withdraw',
+        data={'completed':False}).json()=={'state':'withdrawn','deduction':0}
+    assert get(c,'/wallet')==before
+    assert post(c,'/game/offers/match-id-0002/finish',key='challenge-finish-twice',
+        data={'completed':True}).status_code==409
