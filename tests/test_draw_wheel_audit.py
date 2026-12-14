@@ -53,8 +53,11 @@ def test_prize_probability_tables_are_absolute_and_not_normalized():
 )
 def test_free_draw_uses_absolute_probability_boundaries(tmp_path, monkeypatch, roll, expected):
     client = make_client(tmp_path / f"free-{roll}.db")
-    monkeypatch.setattr(module.secrets, "randbelow", lambda upper: roll)
-    result = post(client, "/draw/free", "player", f"free-{roll}").json()
+    original_randbelow = module.secrets.randbelow
+    monkeypatch.setattr(module.secrets, "randbelow", lambda upper: roll if upper == 1_000_000 else original_randbelow(upper))
+    response = post(client, "/draw/free", "player", f"free-{roll}")
+    assert response.status_code == 200, response.text
+    result = response.json()
     assert (result["prize"]["id"] if result["prize"] else None) == expected
     if expected is None:
         assert result["comfort"] == 1
@@ -93,7 +96,8 @@ def test_custom_draw_uses_selected_absolute_weights_without_renormalizing(
 def test_free_draw_pity_streak_survives_process_recreation(tmp_path, monkeypatch):
     path = tmp_path / "pity-restart.db"
     base = datetime(2026, 12, 1, 12, tzinfo=timezone(timedelta(hours=8)))
-    monkeypatch.setattr(module.secrets, "randbelow", lambda upper: upper - 1)
+    original_randbelow = module.secrets.randbelow
+    monkeypatch.setattr(module.secrets, "randbelow", lambda upper: upper - 1 if upper == 1_000_000 else original_randbelow(upper))
     client = make_client(path)
     for i in range(7):
         monkeypatch.setattr(module, "now", lambda i=i: base + timedelta(days=i))
@@ -107,7 +111,7 @@ def test_free_draw_pity_streak_survives_process_recreation(tmp_path, monkeypatch
             assert result["misses"] == 0
         if i in (2, 5):
             client = make_client(path, budget=0)
-    assert client.get("/wallet", headers=headers()).json()["misses"] == 0
+    assert client.get("/wallet", headers=headers("admin")).json()["misses"] == 0
     assert len(client.get("/orders", headers=headers()).json()) == 1
 
 
