@@ -353,9 +353,11 @@
     },
     {
       "name": "幸运宝箱卡",
-      "price": 5,
+      "price": 0,
       "effect": "随机获得8～15分的额外任务",
-      "availability": "preview_only"
+      "availability": "preview_only",
+      "price_label": "仅免费掉落获得",
+      "acquisition": "drop_only"
     },
     {
       "name": "女王令",
