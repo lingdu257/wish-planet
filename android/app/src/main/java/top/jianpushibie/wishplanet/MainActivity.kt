@@ -179,7 +179,7 @@ private fun WishPlanet() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发版 · RC6", color = MaterialTheme.colorScheme.secondary)
+            Text("原生安卓开发版 · RC7", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -214,7 +214,7 @@ private fun WishPlanet() {
                         modifier = Modifier.fillMaxWidth()) { Text(if (busy) "正在读取…" else "连接并读取") }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("本版支持奖励业务联调；无照片采集功能。真实交易以服务器确认结果为准。")
+                Text("本版支持奖励业务联调和主动照片分享。不会自动读取或上传相册。真实交易以服务器确认结果为准。")
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
@@ -223,7 +223,7 @@ private fun WishPlanet() {
                     TextButton(onClick = { snapshot = null; token = ""; tab = 0; notice = ""; error = "" }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖")
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","照片")
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
@@ -353,6 +353,7 @@ private fun WishPlanet() {
                                 }
                             }
                         }
+                        6 -> item { PhotoSharePage(data.admin, canAct) }
                     }
                 }
             }
