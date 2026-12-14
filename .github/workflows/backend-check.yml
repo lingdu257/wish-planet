@@ -6,6 +6,7 @@ on:
       - work/phase-03-draw-wheel-20261214
       - work/phase-04-gameplay-20261215
       - work/phase-05-growth-20261215
+      - work/phase-06-admin-20261215
     paths:
       - 'backend/**'
       - 'tests/**'
