@@ -83,8 +83,8 @@ internal fun WheelResultDialog(result:WheelOutcome,close:()->Unit) {
             Column(Modifier.animateContentSize(tween(180)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 if(!result.designated) {
                     WheelGraphic(result.labels,rotation.value,Modifier.fillMaxWidth())
-                    Text(if(result.labels.size<=12)result.labels.joinToString(" · ") else "共 "+(result.labels.size-1)+" 种奖励 · 编号对应奖励目录",style=MaterialTheme.typography.bodySmall)
-                    Text("动画只展示服务器结果，不代表真实概率；未中奖也有独立扇区。",style=MaterialTheme.typography.bodySmall)
+                    Text(if(result.labels.size<=12)result.labels.joinToString(" · ") else "共 "+result.labels.size+" 个选项 · 编号对应当前选项",style=MaterialTheme.typography.bodySmall)
+                    Text("动画只展示服务器结果，扇区大小不代表真实概率。",style=MaterialTheme.typography.bodySmall)
                 }
                 Text(if(done)result.title else "转盘旋转中",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 if(done)Text(result.detail)
@@ -132,6 +132,12 @@ internal fun outcomeFor(path:String,body:org.json.JSONObject,result:org.json.JSO
                 path=="/draw/custom" -> "获得兑换机会；自愿使用20战绩积分兑换，或免费放弃。"
                 else -> "免费宝箱中奖，已生成待兑现奖励订单。"
             })
+    }
+    if(path=="/game/cards/rare-open") {
+        val list=result.optJSONArray("options") ?: return null
+        val labels=(0 until list.length()).map{list.optJSONObject(it)?.optString("label").orEmpty()}
+        val index=(0 until list.length()).firstOrNull{list.optJSONObject(it)?.optInt("code")==result.optInt("code")} ?: return null
+        return WheelOutcome(labels,index,result.optString("name"),"免费获得道具，已放入背包。")
     }
     if(path=="/wheel/recommend") {
         val list=result.optJSONArray("options") ?: return null
