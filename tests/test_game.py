@@ -728,3 +728,20 @@ def test_all_eight_rare_cards_use_documented_free_milestones_once(tmp_path):
                 claimed.append(result.json()['card_id'])
     assert len(claimed)==8
     assert len(get(c,'/game/cards')['inventory'])==9
+
+
+def test_inventory_twelve_and_three_same_kind_limits_include_reserved_cards(c):
+    for i in range(1,4): match(c,i,kills=20,rank=1)
+    assert get(c,'/wallet')['battle']>=80
+    for i in range(3):
+        assert buy(c,5,f'inventory-same-{i}').status_code==200
+    assert buy(c,5,'inventory-same-fourth').status_code==409
+    for code in (1,2,3,4,6,7,8,12,13):
+        assert buy(c,code,f'inventory-fill-{code}').status_code==200
+    inventory=get(c,'/game/cards')['inventory']
+    assert len(inventory)==12
+    assert sum(x['code']==5 for x in inventory)==3
+    assert buy(c,14,'inventory-thirteenth').status_code==409
+    reserved=inventory[0]
+    assert plan(c,4,card_id=reserved['id']).status_code==200
+    assert buy(c,14,'inventory-full-with-reserved').status_code==409
