@@ -164,7 +164,7 @@ def test_production_exchange_requires_explicit_price_and_principal_confirmation(
     missing = post(client, "/shop/exchange", "player", "production-missing-confirm",
                    {"prize_id": "G01"}, token=player_token)
     assert missing.status_code == 409
-    assert wallet(client)["promo"] == 50
+    assert client.get("/wallet", headers=headers("admin", "production-wallet-before", admin_token)).json()["promo"] == 50
 
     confirmed = post(client, "/shop/exchange", "player", "production-confirmed",
                      {"prize_id": "G01", "use_heart": False,
