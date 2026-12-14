@@ -619,9 +619,10 @@
       "id": "R03",
       "name": "双重契约卡",
       "rarity": "SSR",
-      "effect": "同局完成两个奖励契约",
-      "availability": "preview_only",
-      "paid": false
+      "effect": "同局选择两个不同等级契约，第二契约额外积分受原单局和周期上限约束；无实际增益返还",
+      "availability": "milestone_only",
+      "paid": false,
+      "required_matches": 30
     },
     {
       "id": "R04",
@@ -652,9 +653,10 @@
       "id": "R07",
       "name": "梦幻宝箱",
       "rarity": "UR",
-      "effect": "免费抽取一件额外道具",
-      "availability": "preview_only",
-      "paid": false
+      "effect": "免费随机开启一张符合库存限制的基础道具（不含直接倍增卡、幸运宝箱及免费休战）",
+      "availability": "milestone_only",
+      "paid": false,
+      "required_matches": 75
     },
     {
       "id": "R08",
