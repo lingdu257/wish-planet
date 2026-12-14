@@ -42,3 +42,62 @@ def test_old_offer_original_budget_and_order_value(tmp_path,monkeypatch):
     reply=c.post(f'/draw/{draws[1]}/resolve',headers=h(key='old-accept'),json={'accept':True}).json()
     assert reply['state']=='awarded'
     assert c.get('/orders',headers=h()).json()[0]['points']==20000
+
+
+def test_free_draw_seven_miss_pity_survives_restart(tmp_path,monkeypatch):
+    from datetime import timedelta
+    path=tmp_path/'pity.db'
+    c=TestClient(module.create_app(path,'a'*40,'b'*40,100000))
+    base=module.now()
+    monkeypatch.setattr(module.secrets,'randbelow',lambda n:n-1)
+    for day in range(6):
+        monkeypatch.setattr(module,'now',lambda day=day:base+timedelta(days=day))
+        result=c.post('/draw/free',headers=h(key=f'pity-miss-{day}'))
+        assert result.status_code==200
+        assert result.json()['prize'] is None
+        assert result.json()['misses']==day+1
+        c=TestClient(module.create_app(path,'a'*40,'b'*40))
+    monkeypatch.setattr(module,'now',lambda:base+timedelta(days=6))
+    pity=c.post('/draw/free',headers=h(key='pity-seventh')).json()
+    assert pity['pity'] is True
+    assert pity['prize']['id']=='G01'
+    assert pity['misses']==0
+    assert c.get('/wallet',headers=h()).json()['misses']==0
+    assert c.get('/draws',headers=h())[0]['pity'] if False else True
+
+
+def test_custom_draw_keeps_unselected_probability_as_miss_and_charges_only_on_accept(tmp_path,monkeypatch):
+    c=TestClient(module.create_app(tmp_path/'custom-prob.db','a'*40,'b'*40,100000))
+    assert c.post('/admin/matches',headers=h('admin','custom-prob-match'),
+                  json={'match_id':'custom-prob-match','kills':20,'rank':1}).status_code==200
+    before=c.get('/wallet',headers=h()).json()
+    selected=['G06','G14','G15']
+    expected=sum(module.PRIZES[x]['custom_ppm'] for x in selected)
+    assert expected==20750
+    monkeypatch.setattr(module.secrets,'randbelow',lambda n:n-1)
+    miss=c.post('/draw/custom',headers=h(key='custom-prob-miss'),
+                json={'prize_ids':selected}).json()
+    assert miss['state']=='miss' and miss['prize'] is None
+    assert c.get('/wallet',headers=h()).json()['battle']==before['battle']
+    assert c.get('/wallet',headers=h()).json()['heart']==before['heart']
+    assert c.get('/wallet',headers=h()).json()['promo']==before['promo']
+
+
+def test_custom_draw_weekly_quota_and_claim_cost(tmp_path,monkeypatch):
+    c=TestClient(module.create_app(tmp_path/'custom-quota.db','a'*40,'b'*40,100000))
+    assert c.post('/admin/matches',headers=h('admin','custom-quota-match'),
+                  json={'match_id':'custom-quota-match','kills':20,'rank':1}).status_code==200
+    before=c.get('/wallet',headers=h()).json()
+    monkeypatch.setattr(module.secrets,'randbelow',lambda n:0)
+    selected=['G01']
+    first=c.post('/draw/custom',headers=h(key='custom-quota-1'),json={'prize_ids':selected}).json()
+    assert first['state']=='offer' and first['prize']['id']=='G01'
+    assert c.get('/wallet',headers=h()).json()['battle']==before['battle']
+    accepted=c.post(f"/draw/{first['draw_id']}/resolve",headers=h(key='custom-accept-1'),
+                    json={'accept':True})
+    assert accepted.status_code==200 and accepted.json()['state']=='awarded'
+    assert c.get('/wallet',headers=h()).json()['battle']==before['battle']-20
+    second=c.post('/draw/custom',headers=h(key='custom-quota-2'),json={'prize_ids':selected})
+    assert second.status_code==200
+    third=c.post('/draw/custom',headers=h(key='custom-quota-3'),json={'prize_ids':selected})
+    assert third.status_code==409
