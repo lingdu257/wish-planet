@@ -1,5 +1,5 @@
 {
-  "version": "6.0-rc1",
+  "version": "6.0-rc4",
   "prizes": [
     {
       "id": "G01",
@@ -270,117 +270,140 @@
     {
       "name": "小型护盾卡",
       "price": 2,
-      "effect": "抵消最多5分"
+      "effect": "抵消最多5分",
+      "availability": "active"
     },
     {
       "name": "中型护盾卡",
       "price": 5,
-      "effect": "抵消最多10分"
+      "effect": "抵消最多10分",
+      "availability": "active"
     },
     {
       "name": "高级护盾卡",
       "price": 8,
-      "effect": "抵消最多15分"
+      "effect": "抵消最多15分",
+      "availability": "active"
     },
     {
       "name": "免死金牌",
       "price": 12,
-      "effect": "抵消普通惩罚，最多25分"
+      "effect": "抵消普通惩罚，最多25分",
+      "availability": "active"
     },
     {
       "name": "重生卡",
       "price": 8,
-      "effect": "特殊挑战重试一次"
+      "effect": "特殊挑战重试一次",
+      "availability": "preview_only"
     },
     {
       "name": "特赦卡",
       "price": 5,
-      "effect": "取消一次娱乐挑战"
+      "effect": "取消一次娱乐挑战",
+      "availability": "preview_only"
     },
     {
       "name": "改命卡",
       "price": 2,
-      "effect": "更换一次未开始的挑战"
+      "effect": "更换一次未开始的挑战",
+      "availability": "preview_only"
     },
     {
       "name": "偷天换日卡",
       "price": 5,
-      "effect": "扣分改为游戏挑战"
+      "effect": "扣分改为游戏挑战",
+      "availability": "preview_only"
     },
     {
       "name": "双倍赏金卡",
       "price": 5,
-      "effect": "额外最多10分"
+      "effect": "额外最多10分",
+      "availability": "active"
     },
     {
       "name": "三倍暴击卡",
       "price": 10,
-      "effect": "额外最多20分"
+      "effect": "额外最多20分",
+      "availability": "active"
     },
     {
       "name": "吃鸡悬赏卡",
       "price": 3,
-      "effect": "吃鸡额外8分"
+      "effect": "吃鸡额外8分",
+      "availability": "active"
     },
     {
       "name": "连胜守护卡",
       "price": 8,
-      "effect": "一次失败不中断记录"
+      "effect": "一次失败不中断记录",
+      "availability": "preview_only"
     },
     {
       "name": "藏宝阁折扣卡",
       "price": 3,
-      "effect": "减免30%，最多10分且不低于原抵消分"
+      "effect": "减免30%，最多10分且不低于原抵消分",
+      "availability": "preview_only"
     },
     {
       "name": "商城优惠卡",
       "price": 10,
-      "effect": "九折，最多减30分"
+      "effect": "九折，最多减30分",
+      "availability": "preview_only"
     },
     {
       "name": "幸运宝箱卡",
       "price": 5,
-      "effect": "额外任务8–15分"
+      "effect": "额外任务8–15分",
+      "availability": "preview_only"
     },
     {
       "name": "女王令",
       "price": 5,
-      "effect": "下一局担任战术指挥"
+      "effect": "下一局担任战术指挥",
+      "availability": "active"
     },
     {
       "name": "老板保镖卡",
       "price": 5,
-      "effect": "下一局身份互换保护"
+      "effect": "下一局身份互换保护",
+      "availability": "active"
     },
     {
       "name": "反转卡",
       "price": 8,
-      "effect": "邀请老板接受挑战"
+      "effect": "邀请老板接受挑战",
+      "availability": "active"
     },
     {
       "name": "指定跳伞卡",
       "price": 2,
-      "effect": "决定跳伞点"
+      "effect": "决定跳伞点",
+      "availability": "active"
     },
     {
       "name": "武器交换卡",
       "price": 2,
-      "effect": "安全时交换武器"
+      "effect": "安全时交换武器",
+      "availability": "active"
     },
     {
       "name": "身份互换卡",
       "price": 10,
-      "effect": "下一局角色互换"
+      "effect": "下一局角色互换",
+      "availability": "active"
     },
     {
       "name": "专属点歌卡",
       "price": 5,
-      "effect": "邀请老板唱歌"
+      "effect": "邀请老板唱歌",
+      "availability": "active"
     },
     {
       "name": "休战卡",
       "price": 0,
-      "effect": "随时暂停，无限次数"
+      "effect": "随时暂停，无限次数",
+      "availability": "free_action"
     }
   ],
   "penalties": [
@@ -483,37 +506,60 @@
       "kills": 3,
       "rank": 100,
       "bonus": 3,
-      "penalty": 1
+      "penalty": 0
     },
     {
       "kills": 5,
       "rank": 100,
       "bonus": 5,
-      "penalty": 2
+      "penalty": 0
     },
     {
       "kills": 8,
       "rank": 100,
       "bonus": 10,
-      "penalty": 5
+      "penalty": 0
     },
     {
       "kills": 10,
       "rank": 3,
       "bonus": 15,
-      "penalty": 8
+      "penalty": 0
     },
     {
       "kills": 12,
       "rank": 1,
       "bonus": 25,
-      "penalty": 12
+      "penalty": 0
     },
     {
       "kills": 15,
       "rank": 1,
       "bonus": 40,
-      "penalty": 20
+      "penalty": 0
     }
-  ]
+  ],
+  "virtual_collection": {
+    "levels": [
+      "N",
+      "R",
+      "SR"
+    ],
+    "max_open": 5,
+    "free_release": true,
+    "failure_adds_collection": false,
+    "real_property": false
+  },
+  "game_penalty": {
+    "voluntary": true,
+    "level_points": [
+      2,
+      5,
+      10,
+      15
+    ],
+    "daily_max": 20,
+    "ordinary_technical_errors": 0,
+    "withdrawal_penalty": 0
+  }
 }
