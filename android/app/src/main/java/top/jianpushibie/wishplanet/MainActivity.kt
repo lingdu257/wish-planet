@@ -544,7 +544,7 @@ private fun WishPlanet() {
                             item { Text("虚拟藏宝阁 · 自愿收藏",fontWeight=FontWeight.Bold); TextButton(onClick={tab=12}){Text("收藏推荐转盘")} }
                             if(data.vault.length()==0) item { Text("暂无虚拟收藏凭证") }
                             items(data.vault.objects(),key={"vault-"+it.optString("id")}) { entry ->
-                                VaultRecord(entry,data.admin,hasOpenPlan,canAct,::propose)
+                                VaultRecord(entry,data.admin,hasOpenPlan,canAct,data.cards,::propose)
                             }
                         }
                         10 -> {
