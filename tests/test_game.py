@@ -399,3 +399,41 @@ def test_reward_task_failure_no_deduction_or_duplicate(c):
     assert result['game']['reward_task']['success'] is False and result['earned']==0
     assert reward_task(c,tid)['state']=='failed' and get(c,'/wallet')==before
     assert plan(c,3,reward_task_id=tid).status_code==409
+
+
+def test_change_lucky_chest_goal_once_without_rerolling_on_cancel(c,monkeypatch):
+    monkeypatch.setattr('backend.game.randbelow',lambda n:0)
+    ident=next(d['id'] for d in match(c,1,kills=20,rank=1).json()['game']['drops'] if d['code']==15)
+    first=buy(c,7,'lucky-change-buy').json()['card_id']
+    second=buy(c,7,'lucky-change-buy-2').json()['card_id']
+    assert reward_action(c,first,'lucky-change-same',task_id=ident,tier=1).status_code==409
+    assert card(c,first)['state']=='owned'
+    assert plan(c,2,card_id=ident).status_code==200
+    assert reward_action(c,first,'lucky-change-reserved',task_id=ident,tier=2).status_code==409
+    assert post(c,'/game/plans/match-id-0002/cancel',key='lucky-change-cancel').status_code==200
+    out=reward_action(c,first,'lucky-change-use',task_id=ident,tier=2)
+    assert out.status_code==200
+    assert out.json()['goal']=={'kills':8,'rank':100,'bonus':11}
+    assert card(c,first)['state']=='used'
+    assert card(c,ident)['task_changed']==1
+    assert reward_action(c,second,'lucky-change-again',task_id=ident,tier=3).status_code==409
+    assert card(c,second)['state']=='owned'
+    assert plan(c,3,card_id=ident).json()['card_task']=={'reward':11,'kills':8,'rank':100}
+    assert post(c,'/game/plans/match-id-0003/cancel',key='lucky-change-cancel2').status_code==200
+    assert card(c,ident)['task_reward']==11
+
+
+def test_reward_task_persists_after_restart(tmp_path):
+    db=tmp_path/'reward-task.db'
+    first=TestClient(create_app(db,'a'*40,'b'*40,100000))
+    match(first,1,kills=12)
+    ident=buy(first,5,'persist-rebirth-buy').json()['card_id']
+    assert plan(first,2,tier=2).status_code==200
+    match(first,2,kills=0,rank=100)
+    tid=reward_action(first,ident,'persist-rebirth-use',source_match='match-id-0002').json()['task_id']
+    assert plan(first,3,reward_task_id=tid).json()['reward_task']['state']=='reserved'
+    second=TestClient(create_app(db,'a'*40,'b'*40,0))
+    assert reward_task(second,tid)['state']=='reserved'
+    assert match(second,3,kills=5,rank=100).json()['game']['reward_task']['bonus']==5
+    assert reward_task(second,tid)['state']=='completed'
+    assert card(second,ident)['state']=='used'
