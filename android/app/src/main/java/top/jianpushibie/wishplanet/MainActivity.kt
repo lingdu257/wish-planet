@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -46,7 +47,8 @@ private data class Snapshot(
     val rules: JSONObject,
     val progress: JSONObject,
     val orders: JSONArray,
-    val cards: JSONObject
+    val cards: JSONObject,
+    val draws: JSONArray
 ) {
     val admin get() = wallet.has("budget")
 }
@@ -87,7 +89,7 @@ private class ReadApi(base: String, private val token: String) {
     suspend fun load(): Snapshot = withContext(Dispatchers.IO) {
         Snapshot(JSONObject(get("/wallet")), JSONObject(get("/rules")),
             JSONObject(get("/progress")), JSONArray(get("/orders")),
-            JSONObject(get("/game/cards")))
+            JSONObject(get("/game/cards")), JSONArray(get("/draws")))
     }
 }
 
@@ -100,12 +102,62 @@ private fun WishPlanet() {
     var error by remember { mutableStateOf("") }
     var tab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
+    var pending by remember { mutableStateOf<PendingAction?>(null) }
+    var confirmation by remember { mutableStateOf<PendingAction?>(null) }
+    var notice by remember { mutableStateOf("") }
+    fun propose(path: String, body: JSONObject, label: String) {
+        if (!busy && pending == null && confirmation == null)
+            confirmation = PendingAction(path, body.toString(), label)
+    }
+    fun execute(action: PendingAction) {
+        if (busy || (pending != null && pending != action)) return
+        val address = base
+        val credential = token
+        pending = action
+        confirmation = null
+        busy = true
+        error = ""
+        notice = ""
+        scope.launch {
+            try {
+                val store = ActionStore(context, address, credential)
+                withContext(Dispatchers.IO) { store.save(action) }
+                when (val reply = sendAction(address, credential, action)) {
+                    is ActionReply.Success -> {
+                        withContext(Dispatchers.IO) { store.clear(action) }
+                        pending = null
+                        val prize = reply.value.optJSONObject("prize")?.optString("name").orEmpty()
+                        notice = if (prize.isNotBlank()) "服务器返回：$prize"
+                            else if (action.path.startsWith("/draw/") && reply.value.optString("state") == "miss") "本次未抽中，未扣积分。"
+                            else "已完成：" + action.label
+                        try { snapshot = ReadApi(address, credential).load() }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { error = "操作已确认成功，但刷新失败；请刷新，不要重复提交。"; snapshot = null }
+                    }
+                    is ActionReply.Rejected -> {
+                        withContext(Dispatchers.IO) { store.clear(action) }
+                        pending = null
+                        error = "服务器拒绝本次操作（HTTP ${reply.code}）。请刷新并检查余额、次数或权限。"
+                        snapshot = null
+                    }
+                    ActionReply.Uncertain -> error = "结果暂未确认。请使用原请求编号重试，不要重新发起交易。"
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { error = "操作记录暂未确认，请重试原请求。" }
+            finally { busy = false }
+        }
+    }
     fun refresh() {
         if (busy) return
         busy = true
         error = ""
         scope.launch {
-            try { snapshot = ReadApi(base, token).load() }
+            try {
+                val stored = withContext(Dispatchers.IO) { ActionStore(context, base, token).read() }
+                pending = stored
+                snapshot = ReadApi(base, token).load()
+            }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) { snapshot = null; error = "连接未成功，请检查 HTTPS 地址、授权及服务器状态。" }
             finally { busy = false }
@@ -115,33 +167,48 @@ private fun WishPlanet() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发预览 · RC5", color = MaterialTheme.colorScheme.secondary)
+            Text("原生安卓开发版 · RC6", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
+            if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            pending?.let { action ->
+                Panel {
+                    Text("待确认操作：" + action.label, fontWeight = FontWeight.Bold)
+                    Text("仅使用原请求编号重试。")
+                    Button(onClick = { execute(action) }, enabled = !busy) { Text("重试原请求") }
+                }
+            }
+            confirmation?.let { action ->
+                AlertDialog(onDismissRequest = { confirmation = null },
+                    title = { Text("确认操作") }, text = { Text(action.label) },
+                    confirmButton = { TextButton(onClick = { execute(action) }, enabled = !busy) { Text("确认") } },
+                    dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } })
+            }
+            val canAct = !busy && pending == null && confirmation == null
             val data = snapshot
             if (data == null) {
                 Panel {
                     Text("连接测试服务器", fontWeight = FontWeight.Bold)
                     Text("仅限你有权访问的服务器。开发令牌只保存在当前会话，不写入磁盘。")
                     OutlinedTextField(base, { base = it }, label = { Text("HTTPS API 地址") },
-                        singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
+                        singleLine = true, enabled = !busy && pending == null, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(token, { token = it }, label = { Text("开发访问令牌") },
-                        singleLine = true, enabled = !busy, visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true, enabled = !busy && pending == null, visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth())
                     Button(onClick = { refresh() }, enabled = !busy && base.isNotBlank() && token.length >= 32,
                         modifier = Modifier.fillMaxWidth()) { Text(if (busy) "正在读取…" else "连接并读取") }
-                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-                }
+                    }
                 Spacer(Modifier.height(12.dp))
-                Text("本版为只读联调客户端，不包含照片采集、自动上传、交易或抽奖执行功能。")
+                Text("本版支持奖励业务联调；无照片采集功能。真实交易以服务器确认结果为准。")
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
                         modifier = Modifier.weight(1f))
                     TextButton(onClick = { refresh() }, enabled = !busy) { Text("刷新") }
-                    TextButton(onClick = { snapshot = null; token = ""; tab = 0 }, enabled = !busy) { Text("退出") }
+                    TextButton(onClick = { snapshot = null; token = ""; tab = 0; notice = ""; error = "" }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单")
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖")
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
@@ -177,7 +244,10 @@ private fun WishPlanet() {
                                     LinearProgressIndicator(progress = {
                                         (a.optInt("progress").toFloat() / a.optInt("target", 1).coerceAtLeast(1)).coerceIn(0f, 1f)
                                     }, modifier = Modifier.fillMaxWidth())
-                                    if (a.optInt("claimable") > 0) Text("可领取 " + a.optInt("claimable") + " 分（本版仅查看）")
+                                    if (a.optInt("claimable") > 0 && !data.admin)
+                                        Button(enabled = canAct, onClick = {
+                                            propose("/progress/achievements/" + a.optString("code") + "/claim", JSONObject(), "领取成就：" + a.optString("title"))
+                                        }) { Text("领取 " + a.optInt("claimable") + " 分") }
                                 }
                             }
                         }
@@ -187,10 +257,19 @@ private fun WishPlanet() {
                                 Text(p.optString("name"), fontWeight = FontWeight.Bold)
                                 Text(p.optInt("points").toString() + " 积分")
                                 Text("免费抽中概率 " + (p.optInt("free_ppm") / 10000.0) + "%")
+                                if (!data.admin) {
+                                    val reward = data.wallet.optInt("battle") + data.wallet.optInt("promo")
+                                    val price = p.optInt("points")
+                                    Button(enabled = canAct && reward >= price, onClick = {
+                                        propose("/shop/exchange", JSONObject().put("prize_id",p.optString("id")).put("use_heart",false), "兑换 " + p.optString("name") + "，消耗 " + price + " 奖励积分")
+                                    }) { Text("奖励积分兑换") }
+                                    if (reward < price) Text("还差 " + (price-reward) + " 奖励积分；本版暂不使用心愿本金。")
+                                }
                             } }
                         }
                         2 -> {
                             item { Text("心愿共用余额，兑换后其他进度同步减少。") }
+                            if (!data.admin) item { WishEditor(prizes, canAct, ::propose) }
                             items(data.progress.optJSONArray("wishes").objects()) { w ->
                                 Panel {
                                     Text(w.optJSONObject("prize")?.optString("name") ?: "心愿", fontWeight = FontWeight.Bold)
@@ -211,6 +290,18 @@ private fun WishPlanet() {
                                 Panel { Text(catalog[card.optInt("code")]?.optString("name") ?: "道具")
                                     Text(card.optString("state")) }
                             }
+                            if (!data.admin) {
+                                item { Text("道具商城", fontWeight = FontWeight.Bold) }
+                                items(catalog.values.toList().filter { it.optBoolean("purchasable") }) { card ->
+                                    Panel {
+                                        Text(card.optString("name"))
+                                        Text(card.optString("effect"))
+                                        Button(enabled = canAct && data.wallet.optInt("battle") >= card.optInt("price"), onClick = {
+                                            propose("/game/cards/buy",JSONObject().put("code",card.optInt("code")), "购买 " + card.optString("name") + "，消耗 " + card.optInt("price") + " 战绩积分")
+                                        }) { Text("购买 " + card.optInt("price") + " 分") }
+                                    }
+                                }
+                            }
                         }
                         4 -> {
                             val names = prizes.associate { it.optString("id") to it.optString("name") }
@@ -218,7 +309,34 @@ private fun WishPlanet() {
                             items(data.orders.objects()) { order -> Panel {
                                 Text(names[order.optString("prize")] ?: "奖励", fontWeight = FontWeight.Bold)
                                 Text(order.optInt("points").toString() + " 积分 · " + order.optString("state"))
+                                val id = order.optString("id")
+                                if (order.optString("state") == "pending" && data.admin)
+                                    Button(enabled = canAct,onClick = { propose("/admin/orders/$id/fulfill",JSONObject(),"确认已实际兑现该奖励") }) { Text("确认兑现") }
+                                if (order.optString("state") == "pending" && !data.admin && order.optString("source") == "exchange")
+                                    OutlinedButton(enabled = canAct,onClick = { propose("/orders/$id/cancel",JSONObject(),"取消未兑现订单并原路退积分") }) { Text("取消订单") }
                             } }
+                        }
+                        5 -> {
+                            if (data.admin) item { MatchEditor(canAct, ::propose) }
+                            else {
+                                item { DrawEditor(prizes, data.wallet, canAct, ::propose) }
+                                items(data.draws.objects()) { draw ->
+                                    Panel {
+                                        Text(draw.optString("kind") + " · " + draw.optString("state"))
+                                        val prize = prizes.firstOrNull { it.optString("id") == draw.optString("prize") }
+                                        Text(prize?.optString("name") ?: "未抽中奖励")
+                                        if (draw.optString("state") == "offer") {
+                                            val id = draw.optString("id")
+                                            Button(enabled = canAct && data.wallet.optInt("battle") >= 20, onClick = {
+                                                propose("/draw/$id/resolve",JSONObject().put("accept",true),"自愿兑换已抽中的奖励，消耗20战绩积分")
+                                            }) { Text("20积分兑换") }
+                                            OutlinedButton(enabled = canAct, onClick = {
+                                                propose("/draw/$id/resolve",JSONObject().put("accept",false),"放弃本次兑换机会，不扣积分")
+                                            }) { Text("免费放弃") }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -228,7 +346,7 @@ private fun WishPlanet() {
 }
 
 @Composable
-private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
     Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
