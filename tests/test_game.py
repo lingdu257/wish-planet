@@ -1,0 +1,144 @@
+from concurrent.futures import ThreadPoolExecutor
+import pytest
+from fastapi.testclient import TestClient
+from backend.app import create_app
+
+@pytest.fixture
+def c(tmp_path): return TestClient(create_app(tmp_path/'test.db','a'*40,'b'*40,100000))
+def headers(role,key): return {'Authorization':'Bearer '+('a' if role=='admin' else 'b')*40,'Idempotency-Key':key}
+def post(c,path,role='player',key='request-0001',data=None): return c.post(path,headers=headers(role,key),json=data)
+def get(c,path): return c.get(path,headers=headers('player','read-only')).json()
+def match(c,i=1,kills=10,rank=3,**extra): return post(c,'/admin/matches','admin',f'match-key-{i:04}',{'match_id':f'match-id-{i:04}','kills':kills,'rank':rank,**extra})
+def plan(c,i=1,**extra): return post(c,'/game/plans',key=f'plan-key-{i:04}',data={'match_id':f'match-id-{i:04}',**extra})
+def offer(c,i=1,level=2,task=12): return post(c,'/admin/game/offers','admin',f'offer-key-{i:04}',{'match_id':f'match-id-{i:04}','level':level,'reason':'optional_challenge','task':task})
+def choose(c,i=1,choice='decline',**extra): return post(c,f'/game/offers/match-id-{i:04}/choose',key=f'choice-key-{i:04}',data={'choice':choice,**extra})
+def buy(c,code,key='buy-card-001'): return post(c,'/game/cards/buy',key=key,data={'code':code})
+def card(c,ident): return next(x for x in get(c,'/game/cards')['inventory'] if x['id']==ident)
+
+def test_match_bonuses(c):
+    assert match(c,kills=8,rank=8,grenades=2,squad_wipes=1).json()['earned']==14
+    assert match(c,2,kills=4,grenades=1,squad_wipes=1).status_code==422
+
+def test_streak_and_free_cards(c):
+    assert match(c,1,kills=1,rank=1).json()['game']['streak_bonus']==0
+    assert match(c,2,kills=1,rank=1).json()['game']['streak_bonus']==2
+    assert match(c,3,kills=1,rank=1).json()['game']['streak_bonus']==3
+    assert match(c,4,kills=1,rank=3).json()['game']['streak_bonus']==0
+    assert len(get(c,'/game/cards')['inventory'])==2
+    assert match(c,5,kills=1,rank=1).json()['game']['streak_bonus']==0
+
+def test_buy_limits_and_balance(c):
+    assert buy(c,9).status_code==409
+    match(c,kills=20,rank=1)
+    assert buy(c,5).status_code==409
+    assert buy(c,23).status_code==409
+    assert buy(c,9,'buy-boost-1').status_code==200
+    assert buy(c,10,'buy-boost-2').status_code==200
+    assert buy(c,11,'buy-boost-3').status_code==200
+    assert buy(c,9,'buy-boost-4').status_code==409
+    assert get(c,'/wallet')['heart']==0
+
+def test_card_equipped_and_consumed(c):
+    match(c,kills=10)
+    ident=buy(c,9).json()['card_id']
+    assert plan(c,2,card_id=ident).status_code==200
+    assert plan(c,3,card_id=ident).status_code==409
+    assert match(c,3).status_code==409
+    r=match(c,2,kills=4,rank=8).json()
+    assert r['game']['card_bonus']==4 and r['earned']==9
+    assert card(c,ident)['state']=='used'
+    assert plan(c,4,card_id=ident).status_code==409
+
+def test_cap_no_waste(c):
+    match(c,kills=20,rank=1)
+    ident=buy(c,9).json()['card_id']; plan(c,2,card_id=ident)
+    r=match(c,2,kills=20,rank=1).json()
+    assert r['earned']==30 and r['game']['card_bonus']==0
+    assert card(c,ident)['state']=='owned'
+
+def test_cancel_plan(c):
+    match(c,kills=10); ident=buy(c,9).json()['card_id']; plan(c,2,card_id=ident)
+    assert post(c,'/game/plans/match-id-0002/cancel').status_code==200
+    assert card(c,ident)['state']=='owned'
+    assert post(c,'/game/plans/match-id-0002/cancel',key='cancel-again').status_code==409
+
+def test_contract_no_automatic_penalty(c):
+    plan(c,1,tier=3)
+    r=match(c,kills=8,rank=10).json()
+    assert r['game']['contract_success'] is True and r['game']['contract_bonus']==10
+    before=get(c,'/wallet')['battle']; plan(c,2,tier=6)
+    r=match(c,2,kills=0,rank=100).json()
+    assert r['game']['contract_success'] is False and r['earned']==0
+    assert get(c,'/wallet')['battle']==before
+
+def test_offer_decline_and_replay(c):
+    match(c); before=get(c,'/wallet')['battle']; assert offer(c).status_code==200
+    assert post(c,'/game/offers/match-id-0001/choose','admin',data={'choice':'points'}).status_code==403
+    assert choose(c).json()['state']=='declined'
+    assert choose(c).json()['state']=='declined'
+    assert get(c,'/wallet')['battle']==before
+    assert post(c,'/game/offers/match-id-0001/choose',key='change-choice',data={'choice':'points'}).status_code==409
+
+def test_shield_and_scope(c):
+    match(c); ident=buy(c,1).json()['card_id']; plan(c,2,card_id=ident)
+    match(c,2); assert offer(c,2).status_code==200
+    before=get(c,'/wallet')['battle']
+    assert choose(c,2,'points',shield=True).json()['deduction']==0
+    assert get(c,'/wallet')['battle']==before and card(c,ident)['state']=='used'
+
+def test_daily_deduction_cap(c):
+    for i in range(1,4):
+        match(c,i,20,1);offer(c,i,4,36)
+        r=choose(c,i,'points').json()
+        assert r['deduction']==[15,5,0][i-1]
+    assert get(c,'/wallet')['battle']==60
+
+def test_entertainment_withdrawal(c):
+    match(c);offer(c);before=get(c,'/wallet')['battle']
+    assert choose(c,choice='entertainment').json()['state']=='accepted'
+    assert post(c,'/game/offers/match-id-0001/finish',data={'completed':False}).json()['state']=='withdrawn'
+    assert get(c,'/wallet')['battle']==before
+
+def test_virtual_collection_restore(c):
+    match(c);offer(c);ident=choose(c,choice='virtual_collection').json()['virtual_collection']
+    assert plan(c,2,vault_id=ident).status_code==200
+    assert match(c,2,kills=5).json()['game']['vault_restored'] is False
+    assert len(get(c,'/game/vault'))==1
+    assert plan(c,3,vault_id=ident).status_code==200
+    assert match(c,3,kills=6).json()['game']['vault_restored'] is True
+    assert get(c,'/game/vault')[0]['state']=='restored'
+
+def test_free_release(c):
+    match(c);offer(c);ident=choose(c,choice='virtual_collection').json()['virtual_collection']
+    assert post(c,f'/game/vault/{ident}/release').json()['state']=='released'
+    assert plan(c,2,vault_id=ident).status_code==409
+
+def test_offer_expiry(c):
+    match(c);offer(c);match(c,2)
+    assert choose(c,choice='points').status_code==409
+    assert get(c,'/game/offers')[0]['state']=='expired'
+
+def test_concurrent_cards(c):
+    match(c,kills=20,rank=1)
+    def f(i): return buy(c,9,f'buy-concurrent-{i}')
+    with ThreadPoolExecutor(8) as pool: result=list(pool.map(f,range(8)))
+    assert sum(r.status_code==200 for r in result)==3
+    assert get(c,'/wallet')['battle']==15
+
+def test_random_offer_is_fixed_on_replay(c):
+    match(c)
+    data={'match_id':'match-id-0001','level':2,'reason':'optional_challenge'}
+    a=post(c,'/admin/game/offers','admin','random-offer',data)
+    b=post(c,'/admin/game/offers','admin','random-offer',data)
+    assert a.status_code==200 and 12<=a.json()['task']<26 and a.json()==b.json()
+    assert post(c,'/admin/game/offers','admin','random-again',data).status_code==409
+
+def test_heart_isolated_from_game_points(c):
+    fid='fee-123456'
+    assert post(c,'/admin/fees','admin','fee-create',{'fee_id':fid,'cents':1000}).status_code==200
+    assert post(c,f'/fees/{fid}/choose',key='fee-choice',data={'points':100}).status_code==200
+    assert post(c,f'/admin/fees/{fid}/settle','admin','fee-settle',{'expected_points':100,'payment_ref':'payment-123456'}).status_code==200
+    assert buy(c,9).status_code==409
+    match(c,kills=0,rank=100);offer(c,1,4,36)
+    assert choose(c,choice='points').json()['deduction']==0
+    assert get(c,'/wallet')['heart']==100
