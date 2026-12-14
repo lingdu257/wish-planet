@@ -110,12 +110,14 @@ internal fun ChallengeRecord(row:JSONObject,rules:JSONObject,admin:Boolean,enabl
 
 @Composable
 internal fun VaultRecord(row:JSONObject,admin:Boolean,hasOpenPlan:Boolean,enabled:Boolean,
-                         propose:(String,JSONObject,String)->Unit) {
+                         cards:JSONObject,propose:(String,JSONObject,String)->Unit) {
     val id=row.optString("id")
     val level=row.optString("level")
     val state=row.optString("state")
     val goal=when(level){"N"->"淘汰至少6人";"R"->"淘汰至少8人，前5名";"SR"->"淘汰至少10人，前3名";else->"未知目标"}
     var nextId by remember(id){mutableStateOf(UUID.randomUUID().toString())}
+    val discount=cards.optJSONArray("inventory").records().firstOrNull{it.optInt("code")==13&&it.optString("state")=="owned"}
+    val discountedGoal=when(level){"N"->"淘汰至少5人";"R"->"淘汰至少6人，前5名";"SR"->"淘汰至少7人，前3名";else->""}
     Panel {
         Text(row.optString("title"),fontWeight=FontWeight.Bold)
         Text(when(state){"open"->"待恢复";"restored"->"已恢复";"released"->"已解除";else->"未知状态"})
@@ -126,6 +128,12 @@ internal fun VaultRecord(row:JSONObject,admin:Boolean,hasOpenPlan:Boolean,enable
                 propose("/game/plans",JSONObject().put("match_id",nextId).put("tier",0).put("vault_id",id),
                     "下一局恢复虚拟收藏：$goal。失败无额外扣分。")
             },modifier=Modifier.fillMaxWidth()){Text(if(hasOpenPlan)"已有下一局计划" else "下一局恢复")}
+            if(discount!=null&&discountedGoal.isNotBlank()){
+                OutlinedButton(enabled=enabled&&!hasOpenPlan,onClick={
+                    propose("/game/plans",JSONObject().put("match_id",nextId).put("tier",0).put("vault_id",id).put("card_id",discount.optString("id")),
+                        "使用藏宝阁折扣卡：$discountedGoal。未产生实际增益时返还道具。")
+                },modifier=Modifier.fillMaxWidth()){Text("装备折扣卡 · $discountedGoal")}
+            }
             OutlinedButton(enabled=enabled,onClick={
                 propose("/game/vault/$id/release",JSONObject(),"免费解除该虚拟凭证，不扣积分。")
             },modifier=Modifier.fillMaxWidth()){Text("免费解除")}
