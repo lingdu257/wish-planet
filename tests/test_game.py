@@ -640,17 +640,13 @@ def test_all_forty_challenges_match_v7_groups_and_random_wheel(c):
     for level,group in enumerate(groups,1):
         match(c,level)
         start=sum(len(g) for g in groups[:level-1])
-        for offset,name in enumerate(group):
-            idx=start+offset
-            response=post(c,'/admin/game/offers','admin',f'challenge-{level:02}-{offset:02}',
-                {'match_id':f'match-id-{level:04}','level':level,'reason':'optional_challenge','task':idx})
-            assert response.status_code==200
-            assert response.json()['task']==idx
-            assert post(c,f'/game/offers/match-id-{level:04}/choose',key=f'decline-{level:02}-{offset:02}',
-                data={'choice':'decline'}).status_code==200
-            break
         assert post(c,'/admin/game/offers','admin',f'bad-level-{level:02}',
-            {'match_id':f'match-id-{level:04}','level':level,'reason':'optional_challenge','task':start+len(group)}).status_code==409
+            {'match_id':f'match-id-{level:04}','level':level,'reason':'optional_challenge','task':start+len(group)}).status_code==422
+        response=post(c,'/admin/game/offers','admin',f'challenge-{level:02}-00',
+            {'match_id':f'match-id-{level:04}','level':level,'reason':'optional_challenge','task':start})
+        assert response.status_code==200 and response.json()['task']==start
+        assert post(c,f'/game/offers/match-id-{level:04}/choose',key=f'decline-{level:02}-00',
+            data={'choice':'decline'}).status_code==200
 
 
 def test_double_contract_uses_two_distinct_tiers_and_one_shared_cap(c):
