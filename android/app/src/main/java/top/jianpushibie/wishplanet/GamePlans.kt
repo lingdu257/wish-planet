@@ -33,6 +33,12 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
         if(existing!=null) {
             Text("当前计划编号："+existing.optString("match_id"))
             Text("双方可使用这个编号进行下一局战绩结算。")
+            val existingCard=inventory.firstOrNull { it.optString("id")==existing.optString("card_id") }
+            val existingCardInfo=existingCard?.let { catalog[it.optInt("code")] }
+            if(existingCardInfo!=null) {
+                Text("已装备："+existingCardInfo.optString("name"),fontWeight=FontWeight.Bold)
+                Text("效果："+existingCardInfo.optString("effect"))
+            }
         } else if(admin) {
             Text("由陪玩本人选择契约及道具。管理端仅查看计划并按真实战绩结算。")
         } else {
@@ -45,7 +51,8 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
                 DropdownMenu(expanded=openTier,onDismissRequest={openTier=false}) {
                     DropdownMenuItem(text={Text("无契约")},onClick={tier=0;openTier=false})
                     contracts.take(6).forEachIndexed { i,c ->
-                        DropdownMenuItem(text={Text("等级 ${i+1} · 淘汰 ${c.optInt("kills")} · 排名 ≤${c.optInt("rank")}")},
+                        val rankLabel=if(c.optInt("rank")>=100) "不限排名" else "排名≤${c.optInt("rank")}"
+                        DropdownMenuItem(text={Text("等级 ${i+1} · 淘汰 ${c.optInt("kills")} · $rankLabel")},
                             onClick={tier=i+1;openTier=false})
                     }
                 }
@@ -65,6 +72,10 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
                             onClick={card=v.optString("id");openCard=false})
                     }
                 }
+            }
+            if(selected!=null) {
+                val info=catalog[selected.optInt("code")]
+                if(info!=null) Text("效果："+info.optString("effect"),style=MaterialTheme.typography.bodySmall)
             }
             val valid=matchId.trim().matches(Regex("[A-Za-z0-9_-]{8,128}")) &&
                 (card.isEmpty() || selected!=null)
