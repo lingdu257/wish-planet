@@ -349,13 +349,13 @@
       "name": "商城优惠卡",
       "price": 10,
       "effect": "九折，最多减30分",
-      "availability": "preview_only"
+      "availability": "active"
     },
     {
       "name": "幸运宝箱卡",
       "price": 0,
-      "effect": "免费掉落，随机获得8～15分额外任务",
-      "availability": "preview_only"
+      "effect": "单局20淘汰里程碑免费掉落；固定随机8～15分任务，达标且实际增加积分才消耗",
+      "availability": "drop_only"
     },
     {
       "name": "女王令",
