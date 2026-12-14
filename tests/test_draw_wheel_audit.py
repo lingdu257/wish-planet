@@ -13,7 +13,8 @@ def headers(role="player", key="draw-wheel-audit"):
 
 
 def post(client, path, role, key, body=None):
-    return client.post(path, headers=headers(role, key), json=body)
+    kwargs = {} if body is None else {"json": body}
+    return client.post(path, headers=headers(role, key), **kwargs)
 
 
 def make_client(path, budget=100000):
