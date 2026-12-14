@@ -158,8 +158,8 @@ def test_player_only_plan_cancellation(c):
 def test_card_catalog_matches_confirmed_base_inventory(c):
     catalog=get(c,'/game/cards')['catalog']
     assert len(catalog)==23
-    assert sum(1 for item in catalog if item['purchasable'])==14
-    assert [item['code'] for item in catalog if item['availability']=='preview_only']==[5,6,7,8,12,13,14,15]
+    assert sum(1 for item in catalog if item['purchasable'])==15
+    assert [item['code'] for item in catalog if item['availability']=='preview_only']==[5,6,7,8,13,14,15]
     assert catalog[22]['availability']=='free_action'
     assert catalog[22]['purchasable'] is False
 
@@ -200,3 +200,26 @@ def test_social_card_is_returned_unless_both_sides_confirm_completion(c):
     assert plan(c,3,card_id=second).status_code==200
     match(c,3,kills=1,rank=3,social_completed=True)
     assert card(c,second)['state']=='used'
+
+
+def test_streak_guard_preserves_one_non_chicken_match_and_is_consumed(c):
+    match(c,1,kills=1,rank=1)
+    match(c,2,kills=1,rank=1)
+    match(c,3,kills=1,rank=1)
+    ident=buy(c,12,'streak-guard-buy').json()['card_id']
+    assert plan(c,4,card_id=ident).status_code==200
+    failed_chicken=match(c,4,kills=0,rank=3).json()
+    assert failed_chicken['game']['streak_guard_used'] is True
+    assert failed_chicken['game']['streak_bonus']==0
+    assert card(c,ident)['state']=='used'
+    next_win=match(c,5,kills=1,rank=1).json()
+    assert next_win['game']['streak_bonus']==3
+
+
+def test_streak_guard_returns_when_it_cannot_protect_a_streak(c):
+    match(c,1,kills=1,rank=3)
+    ident=buy(c,12,'streak-guard-no-streak').json()['card_id']
+    assert plan(c,2,card_id=ident).status_code==200
+    result=match(c,2,kills=1,rank=3).json()
+    assert result['game']['streak_guard_used'] is False
+    assert card(c,ident)['state']=='owned'
