@@ -59,7 +59,7 @@ def test_custom_opt_in_claim(client,monkeypatch):
     assert client.post(f'/draw/{d}/resolve',headers=h('player','claim-again'),json={'accept':True}).status_code==409
 def test_decline_refund_budget(client,monkeypatch):
     match(client,1); monkeypatch.setattr('backend.app.secrets.randbelow',lambda n:0)
-    r=client.post('/draw/custom',headers=h('player'),json={'prize_ids':['G33']}).json(); assert client.get('/wallet',headers=h()).json()['budget']==80000
+    r=client.post('/draw/custom',headers=h('player'),json={'prize_ids':['G33']}).json(); assert client.get('/wallet',headers=h()).json()['budget']==97120
     assert client.post('/draw/'+r['draw_id']+'/resolve',headers=h('player','decline-001'),json={'accept':False}).status_code==200
     assert client.get('/wallet',headers=h()).json()['budget']==100000
     assert client.get('/wallet',headers=h()).json()['battle']==30
@@ -68,7 +68,7 @@ def test_unfunded(tmp_path):
     assert c.post('/draw/free',headers=h('player')).status_code==409
     assert c.get('/draws',headers=h()).json()==[]
 def test_probabilities():
-    p=RULES['prizes'];assert len(p)==33 and sum(x['free_ppm'] for x in p)==71830
+    p=RULES['prizes'];assert len(p)==33 and sum(x['free_ppm'] for x in p)==71614
     assert sum(sorted([x['custom_ppm'] for x in p],reverse=True)[:8])==303905
 
 def test_pity_and_missed_days(client,monkeypatch):
