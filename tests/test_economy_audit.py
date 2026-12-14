@@ -118,12 +118,21 @@ def test_budget_ledger_reconciles_funding_reserve_cancel_and_decline(tmp_path, m
     declined = post(client, f"/draw/{draw['draw_id']}/resolve", "player", "budget-decline-01",
                     {"accept": False})
     assert declined.status_code == 200
+    assert wallet(client)["budget"] == 100500
+
+    monkeypatch.setattr("backend.app.secrets.randbelow", lambda n: 0)
+    free_draw = post(client, "/draw/free", "player", "budget-free-draw-01").json()
+    assert free_draw["prize"]["id"] == "G01"
+    assert wallet(client)["budget"] == 100480
+    free_order = free_draw["order_id"]
+    assert post(client, f"/admin/orders/{free_order}/fulfill", "admin",
+                "budget-free-fulfill").status_code == 200
 
     rows = client.get("/admin/budget-ledger", headers=headers("admin", "budget-ledger-read")).json()
-    assert sum(row["amount"] for row in rows) == wallet(client)["budget"] == 100500
+    assert sum(row["amount"] for row in rows) == wallet(client)["budget"] == 100480
     kinds = {row["kind"] for row in rows}
     assert {"initial_funding", "fund", "exchange_reserve", "exchange_cancel",
-            "custom_draw_reserve", "custom_draw_decline"} <= kinds
+            "custom_draw_reserve", "custom_draw_decline", "free_draw_reserve"} <= kinds
     assert client.get("/admin/budget-ledger", headers=headers("player", "budget-ledger-denied")).status_code == 403
 
 
