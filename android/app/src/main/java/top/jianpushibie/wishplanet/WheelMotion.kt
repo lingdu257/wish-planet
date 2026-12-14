@@ -83,8 +83,8 @@ internal fun WheelResultDialog(result:WheelOutcome,close:()->Unit) {
             Column(Modifier.animateContentSize(tween(180)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 if(!result.designated) {
                     WheelGraphic(result.labels,rotation.value,Modifier.fillMaxWidth())
-                    Text(if(result.labels.size<=12)result.labels.joinToString(" · ") else "共 "+result.labels.size+" 个选项",style=MaterialTheme.typography.bodySmall)
-                    Text("奖项示意 · 扇区大小不代表概率",style=MaterialTheme.typography.bodySmall)
+                    Text(if(result.labels.size<=12)result.labels.joinToString(" · ") else "共 "+(result.labels.size-1)+" 种奖励 · 编号对应奖励目录",style=MaterialTheme.typography.bodySmall)
+                    Text("动画只展示服务器结果，不代表真实概率；未中奖也有独立扇区。",style=MaterialTheme.typography.bodySmall)
                 }
                 Text(if(done)result.title else "转盘旋转中",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 if(done)Text(result.detail)
@@ -110,9 +110,28 @@ internal fun outcomeFor(path:String,body:org.json.JSONObject,result:org.json.JSO
             if(result.optString("mode")=="designated")"指定题目" else "随机选题",result.optString("mode")=="designated")
     }
     if(path=="/draw/free"||path=="/draw/custom") {
-        val name=result.optJSONObject("prize")?.optString("name").orEmpty()
-        return WheelOutcome(listOf("奖励","未中"),if(name.isBlank())1 else 0,
-            name.ifBlank{"本次未中"},if(name.isNotBlank()&&path=="/draw/custom")"获得兑换机会，兑换另行确认。" else "以服务器记录为准。")
+        val prizes=rules?.optJSONArray("prizes") ?: return null
+        val prize=result.optJSONObject("prize")
+        val prizeId=prize?.optString("id").orEmpty()
+        val selected=if(path=="/draw/free") (0 until prizes.length()).mapNotNull{prizes.optJSONObject(it)}
+            else {
+                val ids=body.optJSONArray("prize_ids") ?: return null
+                (0 until ids.length()).mapNotNull{id->
+                    val wanted=ids.optString(id)
+                    (0 until prizes.length()).mapNotNull{prizes.optJSONObject(it)}.firstOrNull{it.optString("id")==wanted}
+                }
+            }
+        if(selected.isEmpty())return null
+        val labels=selected.map{it.optString("name")}+listOf("未中")
+        val hitIndex=selected.indexOfFirst{it.optString("id")==prizeId}
+        val index=if(hitIndex>=0)hitIndex else labels.lastIndex
+        return WheelOutcome(labels,index,
+            prize?.optString("name")?.takeIf{it.isNotBlank()} ?: "本次未中",
+            when {
+                prize==null -> "本次未中奖；未中安慰积分及保底按服务器记录处理。"
+                path=="/draw/custom" -> "获得兑换机会；自愿使用20战绩积分兑换，或免费放弃。"
+                else -> "免费宝箱中奖，已生成待兑现奖励订单。"
+            })
     }
     if(path=="/wheel/recommend") {
         val list=result.optJSONArray("options") ?: return null
