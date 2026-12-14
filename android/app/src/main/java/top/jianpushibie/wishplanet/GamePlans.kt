@@ -19,7 +19,8 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
                             propose: (String,JSONObject,String)->Unit) {
     val existing = plans.rows().firstOrNull { it.optString("state")=="open" }
     val catalog=cards.optJSONArray("catalog").rows().associateBy { it.optInt("code") }
-    val inventory=cards.optJSONArray("inventory").rows().filter { it.optString("state")=="owned" }
+    val allInventory=cards.optJSONArray("inventory").rows()
+    val inventory=allInventory.filter { it.optString("state")=="owned" }
     val contracts=rules.optJSONArray("contracts").rows()
     var matchId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var tier by remember { mutableIntStateOf(0) }
@@ -33,7 +34,7 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
         if(existing!=null) {
             Text("当前计划编号："+existing.optString("match_id"))
             Text("双方可使用这个编号进行下一局战绩结算。")
-            val existingCard=inventory.firstOrNull { it.optString("id")==existing.optString("card_id") }
+            val existingCard=allInventory.firstOrNull { it.optString("id")==existing.optString("card_id") }
             val existingCardInfo=existingCard?.let { catalog[it.optInt("code")] }
             if(existingCardInfo!=null) {
                 Text("已装备："+existingCardInfo.optString("name"),fontWeight=FontWeight.Bold)
