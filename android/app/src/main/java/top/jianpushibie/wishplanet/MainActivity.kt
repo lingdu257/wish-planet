@@ -466,16 +466,31 @@ private fun WishPlanet() {
                                 Panel { Text(catalog[card.optInt("code")]?.optString("name") ?: "道具")
                                     Text(card.optString("state")) }
                             }
-                            if (!data.admin) {
-                                item { Text("道具商城", fontWeight = FontWeight.Bold) }
-                                items(catalog.values.toList().filter { it.optBoolean("purchasable") }) { card ->
+                            item { Text("基础道具 · 23张", fontWeight = FontWeight.Bold) }
+                            items(catalog.values.toList().sortedBy { it.optInt("code") }) { card ->
                                     Panel {
                                         Text(card.optString("name"))
                                         Text(card.optString("effect"))
-                                        Button(enabled = canAct && data.wallet.optInt("battle") >= card.optInt("price"), onClick = {
-                                            propose("/game/cards/buy",JSONObject().put("code",card.optInt("code")), "购买 " + card.optString("name") + "，消耗 " + card.optInt("price") + " 战绩积分")
-                                        }) { Text("购买 " + card.optInt("price") + " 分") }
+                                        if (card.optBoolean("purchasable") && !data.admin) {
+                                            Button(enabled = canAct && data.wallet.optInt("battle") >= card.optInt("price"), onClick = {
+                                                propose("/game/cards/buy",JSONObject().put("code",card.optInt("code")), "购买 " + card.optString("name") + "，消耗 " + card.optInt("price") + " 战绩积分")
+                                            }) { Text("购买 " + card.optInt("price") + " 分") }
+                                        } else if (card.optBoolean("purchasable")) {
+                                            Text("价格："+card.optInt("price")+" 战绩积分")
+                                        } else {
+                                            Text(when(card.optString("availability")) {
+                                                "free_action" -> "免费休战"
+                                                else -> "尚未开放"
+                                            })
+                                        }
                                     }
+                            }
+                            item { Text("稀有道具 · 8张", fontWeight = FontWeight.Bold) }
+                            items(data.rules.optJSONArray("rare_cards").objects()) { card ->
+                                Panel {
+                                    Text(card.optString("rarity")+" · "+card.optString("name"),fontWeight=FontWeight.Bold)
+                                    Text(card.optString("effect"))
+                                    Text("尚未开放 · 不收费抽卡")
                                 }
                             }
                         }
