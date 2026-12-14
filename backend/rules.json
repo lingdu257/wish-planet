@@ -294,26 +294,26 @@
     {
       "name": "重生卡",
       "price": 8,
-      "effect": "特殊奖励挑战失败后再试一次",
-      "availability": "preview_only"
+      "effect": "失败的原始契约可再试一次，生成独立奖励任务",
+      "availability": "active"
     },
     {
       "name": "特赦卡",
       "price": 5,
-      "effect": "取消已选挑战，获免费奖励任务机会",
-      "availability": "preview_only"
+      "effect": "结束已接受的趣味挑战，并获得一级免费奖励任务机会；普通退出始终免费",
+      "availability": "active"
     },
     {
       "name": "改命卡",
       "price": 2,
-      "effect": "更换额外奖励任务",
-      "availability": "preview_only"
+      "effect": "未开始的额外奖励任务可更换一次目标（不含重生契约）",
+      "availability": "active"
     },
     {
       "name": "偷天换日卡",
       "price": 5,
-      "effect": "普通任务升级为额外奖励任务",
-      "availability": "preview_only"
+      "effect": "把已接受的趣味挑战升级为对应等级的额外战绩奖励任务",
+      "availability": "active"
     },
     {
       "name": "双倍赏金卡",
