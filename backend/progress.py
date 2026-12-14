@@ -20,7 +20,8 @@ ACHIEVEMENTS = [
     ('experience3','快乐旅行家','experiences',3,0),
     ('draw3','幸运新星','collection',3,0),('draw5','幸运达人','collection',5,10),
     ('draw8','幸运收藏者','collection',8,0),('draw10','幸运大师','collection',10,20),
-    ('draw15','幸运探索者','collection',15,0),('draw20','幸运专家','collection',20,50),('draw25','幸运女王','collection',25,0),('draw33','终极收藏家','collection',33,200),
+    ('draw15','幸运探索者','collection',15,0),('draw20','幸运专家','collection',20,50),
+    ('draw25','幸运女王','collection',25,0),('draw33','终极收藏家','collection',33,200),
 ]
 FOODS = {'G01','G02','G03','G04','G05','G06','G07','G08','G12','G15','G16','G19','G21','G23'}
 
