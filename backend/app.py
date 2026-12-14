@@ -1,0 +1,223 @@
+"""Wish Planet RC2: single-pair local core. No media collection endpoints."""
+import hashlib, hmac, json, os, secrets, sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from uuid import uuid4
+from fastapi import FastAPI, Depends, Header, HTTPException
+from pydantic import BaseModel, Field, model_validator
+
+RULES=json.loads(Path(__file__).with_name('rules.json').read_text())
+PRIZES={p['id']:p for p in RULES['prizes']}
+LIMITS=RULES['limits']
+TZ=timezone(timedelta(hours=8))
+
+def fail(code,msg): raise HTTPException(code,msg)
+def now(): return datetime.now(TZ)
+def periods():
+    d=now().date(); return str(d),str(d-timedelta(days=d.weekday()))
+def digest(s): return hashlib.sha256(s.encode()).hexdigest()
+
+def create_app(db_path, admin_token, player_token, initial_budget=0):
+    if min(len(admin_token),len(player_token))<32 or hmac.compare_digest(admin_token,player_token):
+        raise ValueError('distinct tokens of at least 32 characters required')
+    app=FastAPI(title='Wish Planet RC2',version='0.2.0',docs_url=None,redoc_url=None,openapi_url=None)
+    @contextmanager
+    def tx():
+        c=sqlite3.connect(db_path,timeout=10,isolation_level=None)
+        c.row_factory=sqlite3.Row
+        try:
+            c.execute('PRAGMA foreign_keys=ON'); c.execute('BEGIN IMMEDIATE')
+            yield c
+            c.commit()
+        except BaseException:
+            c.rollback(); raise
+        finally: c.close()
+    c=sqlite3.connect(db_path)
+    c.executescript('''PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS wallet(id INTEGER PRIMARY KEY CHECK(id=1), battle INTEGER NOT NULL CHECK(battle>=0), promo INTEGER NOT NULL CHECK(promo>=0), heart INTEGER NOT NULL CHECK(heart>=0), budget INTEGER NOT NULL CHECK(budget>=0), misses INTEGER NOT NULL CHECK(misses BETWEEN 0 AND 6));
+    CREATE TABLE IF NOT EXISTS operations(role TEXT,key TEXT,fingerprint TEXT,response TEXT,PRIMARY KEY(role,key));
+    CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,day TEXT,week TEXT,kind TEXT,battle INTEGER,promo INTEGER,heart INTEGER,rule TEXT,ref TEXT);
+    CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, day TEXT, week TEXT,earned INTEGER NOT NULL,detail TEXT);
+    CREATE TABLE IF NOT EXISTS draws(id TEXT PRIMARY KEY,day TEXT,week TEXT,kind TEXT,prize TEXT,selection TEXT,state TEXT,rule TEXT);
+    CREATE UNIQUE INDEX IF NOT EXISTS one_daily ON draws(day) WHERE kind='free';
+    CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,prize TEXT,points INTEGER,source TEXT,state TEXT,draw_id TEXT UNIQUE REFERENCES draws(id),created TEXT);
+    ''')
+    created=c.execute('INSERT OR IGNORE INTO wallet VALUES(1,0,50,0,?,0)',(initial_budget,)).rowcount
+    if created:
+        d,w=periods(); c.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?)',(uuid4().hex,d,w,'welcome',0,50,0,RULES['version'],'initial-welcome'))
+    c.commit(); c.close()
+    hashes={r:digest(t) for r,t in [('admin',admin_token),('player',player_token)]}
+    def auth(authorization:str=Header(default='')):
+        if not authorization.startswith('Bearer '): fail(401,'authentication required')
+        h=digest(authorization[7:]); role=next((r for r,v in hashes.items() if hmac.compare_digest(h,v)),None)
+        if role is None: fail(401,'authentication required')
+        return role
+    def permit(role,expected):
+        if role!=expected: fail(403,'role not permitted')
+    def wallet(c): return dict(c.execute('SELECT battle,promo,heart,budget,misses FROM wallet WHERE id=1').fetchone())
+    def public_wallet(c):
+        w=wallet(c); return {k:w[k] for k in ('battle','promo','heart')}
+    def change(c,kind,ref,battle=0,promo=0,heart=0):
+        d,w=periods(); c.execute('UPDATE wallet SET battle=battle+?,promo=promo+?,heart=heart+? WHERE id=1',(battle,promo,heart))
+        c.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?)',(uuid4().hex,d,w,kind,battle,promo,heart,RULES['version'],ref))
+    def gross(c,day,week):
+        # gross receipts never reset on expenditure; match + free comfort count
+        rows=c.execute("SELECT COALESCE(SUM(CASE WHEN day=? THEN battle+promo ELSE 0 END),0),COALESCE(SUM(battle+promo),0) FROM ledger WHERE week=? AND kind IN ('match','comfort')",(day,week)).fetchone()
+        return tuple(rows)
+    def cap(c,n,per_match=False):
+        d,w=periods(); gd,gw=gross(c,d,w)
+        return max(0,min(n,80-gd,400-gw,30 if per_match else n))
+    def once(role,key,body,fn):
+        if not (8<=len(key)<=128): fail(400,'valid Idempotency-Key required')
+        fp=digest(json.dumps(body,sort_keys=True,ensure_ascii=False))
+        with tx() as c:
+            old=c.execute('SELECT fingerprint,response FROM operations WHERE role=? AND key=?',(role,key)).fetchone()
+            if old:
+                if not hmac.compare_digest(fp,old['fingerprint']): fail(409,'idempotency key reused with different input')
+                return json.loads(old['response'])
+            result=fn(c)
+            c.execute('INSERT INTO operations VALUES(?,?,?,?)',(role,key,fp,json.dumps(result,ensure_ascii=False)))
+            return result
+    def reserve(c,amount):
+        if wallet(c)['budget']<amount: fail(409,'reward funding insufficient; draw or exchange paused')
+        c.execute('UPDATE wallet SET budget=budget-? WHERE id=1',(amount,))
+    def order(c,p,source,draw_id=None):
+        ident=uuid4().hex
+        c.execute('INSERT INTO orders VALUES(?,?,?,?,?,?,?)',(ident,p['id'],p['points'],source,'pending',draw_id,now().isoformat()))
+        return ident
+    def select_prize(selection,kind):
+        n=secrets.randbelow(1_000_000); field=kind+'_ppm'
+        for p in selection:
+            n-=p[field]
+            if n<0: return p
+        return None
+    class Match(BaseModel):
+        match_id:str=Field(min_length=8,max_length=128)
+        kills:int=Field(ge=0,le=100)
+        rank:int=Field(ge=1,le=100)
+        boss_alive:bool=False
+        boss_zero:bool=False
+        rescues:int=Field(default=0,ge=0,le=2)
+        revenge:int=Field(default=0,ge=0,le=2)
+        task:int=Field(default=0,ge=0,le=5)
+        teamwork:bool=False
+        @model_validator(mode='after')
+        def valid(self):
+            if self.boss_zero and not self.boss_alive: raise ValueError('boss_zero requires boss_alive')
+            if self.task==1: raise ValueError('task is 0 or 2–5')
+            return self
+    class Choice(BaseModel):
+        prize_ids:list[str]=Field(min_length=1,max_length=8)
+        @model_validator(mode='after')
+        def valid(self):
+            if len(set(self.prize_ids))!=len(self.prize_ids) or any(i not in PRIZES for i in self.prize_ids): raise ValueError('unique known prize IDs required')
+            return self
+    class Prize(BaseModel): prize_id:str
+    class Resolution(BaseModel): accept:bool
+    class Funding(BaseModel): points:int=Field(gt=0,le=1000000)
+    @app.get('/health')
+    def health(): return {'status':'ok','version':'0.2.0'}
+    @app.get('/rules')
+    def rules(role=Depends(auth)): return RULES
+    @app.get('/wallet')
+    def get_wallet(role=Depends(auth)):
+        with tx() as c: return wallet(c) if role=='admin' else public_wallet(c)
+    @app.get('/ledger')
+    def get_ledger(role=Depends(auth)):
+        with tx() as c: return [dict(r) for r in c.execute('SELECT * FROM ledger ORDER BY rowid DESC LIMIT 200')]
+    @app.post('/admin/fund')
+    def fund(body:Funding,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'admin')
+        def f(c):
+            c.execute('UPDATE wallet SET budget=budget+? WHERE id=1',(body.points,)); return {'budget':wallet(c)['budget']}
+        return once(role,key,{'op':'fund',**body.model_dump()},f)
+    @app.post('/admin/matches')
+    def settle(body:Match,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'admin')
+        def f(c):
+            if c.execute('SELECT 1 FROM matches WHERE id=?',(body.match_id,)).fetchone(): fail(409,'match already settled')
+            d,w=periods(); k=body.kills;r=body.rank
+            rank=5 if r==1 else 3 if r<=3 else 2 if r<=5 else 1 if r<=10 else 0
+            milestone=6 if k>=20 else 4 if k>=15 else 2 if k>=10 else 0
+            score=k+rank+milestone+2*int(r==1 and body.boss_alive)+2*int(r==1 and body.boss_alive and body.boss_zero)+2*(body.rescues+body.revenge)+body.task+2*int(body.teamwork)
+            gain=cap(c,score,True)
+            c.execute('INSERT INTO matches VALUES(?,?,?,?,?)',(body.match_id,d,w,gain,body.model_dump_json()))
+            change(c,'match',body.match_id,battle=gain)
+            return {'earned':gain,'raw':score,'wallet':public_wallet(c)}
+        return once(role,key,{'op':'match',**body.model_dump()},f)
+    @app.post('/shop/exchange')
+    def exchange(body:Prize,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player')
+        if body.prize_id not in PRIZES: fail(404,'unknown prize')
+        p=PRIZES[body.prize_id]
+        def f(c):
+            w=wallet(c); price=p['points']; promo=min(w['promo'],price); battle=price-promo
+            if w['battle']<battle: fail(409,'insufficient reward points')
+            reserve(c,price); oid=order(c,p,'exchange'); change(c,'exchange',oid,battle=-battle,promo=-promo)
+            return {'order_id':oid,'wallet':public_wallet(c)}
+        return once(role,key,{'op':'exchange',**body.model_dump()},f)
+    @app.post('/draw/free')
+    def free(key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player')
+        def f(c):
+            d,w=periods()
+            if c.execute("SELECT 1 FROM draws WHERE day=? AND kind='free'",(d,)).fetchone(): fail(409,'daily draw already used')
+            if wallet(c)['budget']<max(p['points'] for p in PRIZES.values()): fail(409,'full prize pool not funded')
+            p=select_prize(list(PRIZES.values()),'free'); did=uuid4().hex; misses=wallet(c)['misses']; comfort=0; pity=False
+            if not p:
+                comfort=cap(c,1); change(c,'comfort',did,promo=comfort); misses+=1
+                if misses==7: p=PRIZES['G01'];pity=True
+            if p: misses=0
+            c.execute('UPDATE wallet SET misses=? WHERE id=1',(misses,))
+            c.execute('INSERT INTO draws VALUES(?,?,?,?,?,?,?,?)',(did,d,w,'free',p['id'] if p else None,'all','awarded' if p else 'miss',RULES['version']))
+            oid=None
+            if p: reserve(c,p['points']);oid=order(c,p,'free',did)
+            return {'draw_id':did,'prize':p,'order_id':oid,'pity':pity,'comfort':comfort,'misses':misses}
+        return once(role,key,{'op':'free'},f)
+    @app.post('/draw/custom')
+    def custom(body:Choice,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player'); selected=[PRIZES[i] for i in sorted(body.prize_ids)]
+        def f(c):
+            d,w=periods()
+            if c.execute("SELECT COUNT(*) FROM draws WHERE week=? AND kind='custom'",(w,)).fetchone()[0]>=2: fail(409,'weekly draw quota used')
+            if wallet(c)['battle']<20: fail(409,'20 earned battle points required; no charge for draw')
+            if wallet(c)['budget']<max(p['points'] for p in selected): fail(409,'selected prize pool not funded')
+            p=select_prize(selected,'custom'); did=uuid4().hex
+            c.execute('INSERT INTO draws VALUES(?,?,?,?,?,?,?,?)',(did,d,w,'custom',p['id'] if p else None,json.dumps(sorted(body.prize_ids)),'offer' if p else 'miss',RULES['version']))
+            if p: reserve(c,p['points'])
+            return {'draw_id':did,'prize':p,'state':'offer' if p else 'miss','claim_price':20 if p else 0}
+        return once(role,key,{'op':'custom','ids':sorted(body.prize_ids)},f)
+    @app.post('/draw/{draw_id}/resolve')
+    def resolve(draw_id:str,body:Resolution,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player')
+        def f(c):
+            r=c.execute("SELECT * FROM draws WHERE id=? AND kind='custom'",(draw_id,)).fetchone()
+            if not r: fail(404,'draw not found')
+            if r['state']!='offer': fail(409,'offer already resolved or absent')
+            p=PRIZES[r['prize']];oid=None
+            if body.accept:
+                if wallet(c)['battle']<20: fail(409,'insufficient battle points')
+                change(c,'claim',draw_id,battle=-20);oid=order(c,p,'custom',draw_id);state='awarded'
+            else:
+                c.execute('UPDATE wallet SET budget=budget+? WHERE id=1',(p['points'],));state='declined'
+            c.execute('UPDATE draws SET state=? WHERE id=?',(state,draw_id));return {'state':state,'order_id':oid}
+        return once(role,key,{'op':'resolve','id':draw_id,**body.model_dump()},f)
+    @app.get('/draws')
+    def draws(role=Depends(auth)):
+        with tx() as c: return [dict(r) for r in c.execute('SELECT * FROM draws ORDER BY rowid DESC LIMIT 200')]
+    @app.get('/orders')
+    def orders(role=Depends(auth)):
+        with tx() as c: return [dict(r) for r in c.execute('SELECT * FROM orders ORDER BY rowid DESC LIMIT 200')]
+    @app.post('/admin/orders/{order_id}/fulfill')
+    def fulfill(order_id:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'admin')
+        def f(c):
+            n=c.execute("UPDATE orders SET state='fulfilled' WHERE id=? AND state='pending'",(order_id,)).rowcount
+            if n!=1: fail(409,'order not pending')
+            return {'state':'fulfilled','order_id':order_id}
+        return once(role,key,{'op':'fulfill','id':order_id},f)
+    return app
+
+def from_env():
+    return create_app(os.environ['WISH_DB'],os.environ['WISH_ADMIN_TOKEN'],os.environ['WISH_PLAYER_TOKEN'])
