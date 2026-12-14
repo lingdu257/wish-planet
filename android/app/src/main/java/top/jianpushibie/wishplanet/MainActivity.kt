@@ -64,7 +64,8 @@ private data class Snapshot(
     val messages: JSONObject,
     val spin: JSONObject,
     val accounts: JSONArray,
-    val wheelChoices: JSONObject
+    val wheelChoices: JSONObject,
+    val growth: JSONObject
 ) {
     val admin get() = wallet.has("budget")
 }
@@ -114,7 +115,7 @@ private class ReadApi(base: String, private val token: String) {
             JSONObject(get("/game/cards")), JSONArray(get("/draws")),
             JSONArray(get("/fees")), JSONArray(get("/refunds")), JSONArray(get("/game/plans")),
             JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")), JSONObject(get("/messages")), JSONObject(get("/spin")),
-            if(wallet.has("budget")) JSONArray(get("/admin/accounts")) else JSONArray(), JSONObject(get("/wheel/recommendations")))
+            if(wallet.has("budget")) JSONArray(get("/admin/accounts")) else JSONArray(), JSONObject(get("/wheel/recommendations")), JSONObject(get("/growth/events?limit=100")))
     }
 }
 
@@ -371,7 +372,7 @@ private fun WishPlanet() {
                     TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘","积分流水") + if(data.admin) listOf("用户") else emptyList()
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘","积分流水","成长空间") + if(data.admin) listOf("用户") else emptyList()
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
@@ -687,6 +688,9 @@ private fun WishPlanet() {
                             }
                         }
                         14 -> {
+                            item { GrowthPanel(data.growth,data.progress) }
+                        }
+                        15 -> {
                             if(data.admin) {
                                 val profiles=data.accounts.objects()
                                 val bound=profiles.any{it.optString("state")=="active"}
