@@ -18,8 +18,8 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
                             rules: JSONObject, enabled: Boolean,
                             propose: (String,JSONObject,String)->Unit) {
     val existing = plans.rows().firstOrNull { it.optString("state")=="open" }
-    val catalog=cards.optJSONArray("catalog").rows().associateBy { it.optInt("code") }
-    val inventory=cards.optJSONArray("inventory").rows().filter { it.optString("state")=="owned" && it.optInt("code") !in listOf(5,6,7,8,13,14) }
+    val catalog=(cards.optJSONArray("catalog").rows()+cards.optJSONArray("rare_catalog").rows()).associateBy { it.optInt("code") }
+    val inventory=cards.optJSONArray("inventory").rows().filter { it.optString("state")=="owned" && it.optInt("code") !in listOf(5,6,7,8,13,14,29,31) }
     val contracts=rules.optJSONArray("contracts").rows()
     var matchId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var tier by remember { mutableIntStateOf(0) }
