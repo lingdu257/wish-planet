@@ -120,6 +120,19 @@ def test_budget_ledger_reconciles_funding_reserve_cancel_and_decline(tmp_path, m
     assert declined.status_code == 200
     assert wallet(client)["budget"] == 100500
 
+    accepted_draw = post(client, "/draw/custom", "player", "budget-draw-02",
+                         {"prize_ids": ["G33"]}).json()
+    assert accepted_draw["state"] == "offer"
+    assert wallet(client)["budget"] == 100500 - 2880
+    accepted = post(client, f"/draw/{accepted_draw['draw_id']}/resolve", "player",
+                    "budget-accept-02", {"accept": True})
+    assert accepted.status_code == 200
+    assert wallet(client)["budget"] == 100500 - 2880
+    accepted_order = accepted.json()["order_id"]
+    assert post(client, f"/admin/orders/{accepted_order}/fulfill", "admin",
+                "budget-accepted-fulfill").status_code == 200
+    assert wallet(client)["budget"] == 100500 - 2880
+
     monkeypatch.setattr("backend.app.secrets.randbelow", lambda n: 0)
     free_draw = post(client, "/draw/free", "player", "budget-free-draw-01").json()
     assert free_draw["prize"]["id"] == "G01"
@@ -129,7 +142,7 @@ def test_budget_ledger_reconciles_funding_reserve_cancel_and_decline(tmp_path, m
                 "budget-free-fulfill").status_code == 200
 
     rows = client.get("/admin/budget-ledger", headers=headers("admin", "budget-ledger-read")).json()
-    assert sum(row["amount"] for row in rows) == wallet(client)["budget"] == 100480
+    assert sum(row["amount"] for row in rows) == wallet(client)["budget"] == 97600
     kinds = {row["kind"] for row in rows}
     assert {"initial_funding", "fund", "exchange_reserve", "exchange_cancel",
             "custom_draw_reserve", "custom_draw_decline", "free_draw_reserve"} <= kinds
