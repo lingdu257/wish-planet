@@ -90,7 +90,10 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
                         TextButton(onClick={goTo(1)}){Text("前往商城")}
                     }
                     "contract","card","vault"->{
-                        Button(enabled=enabled&&!hasOpenPlan,onClick={
+                        if(kind=="card"&&last.optString("label")=="藏宝阁折扣卡"){
+                            Text("在藏宝阁恢复任务中装备此卡。")
+                            TextButton(onClick={goTo(9)}){Text("前往藏宝阁")}
+                        }else Button(enabled=enabled&&!hasOpenPlan,onClick={
                             val body=JSONObject().put("match_id",UUID.randomUUID().toString()).put("tier",if(kind=="contract")value.toInt() else 0)
                             if(kind=="card")body.put("card_id",value)
                             if(kind=="vault")body.put("vault_id",value)
