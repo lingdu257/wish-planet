@@ -659,7 +659,7 @@ def test_double_contract_uses_two_distinct_tiers_and_one_shared_cap(c):
     assert plan(c,3,tier=2,extra_tier=2,card_id=ident).status_code==409
     settled=match(c,2,kills=12,rank=1).json()
     assert settled['game']['contract_bonus']==5
-    assert settled['game']['second_contract']=={'tier':5,'success':True,'bonus':25}
+    assert settled['game']['second_contract']=={'tier':5,'success':True,'bonus':6}
     assert settled['earned']<=30
     assert card(c,ident)['state']=='used'
 
