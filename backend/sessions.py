@@ -3,13 +3,14 @@ import hashlib
 import hmac
 import secrets
 from datetime import timedelta
-from fastapi import Header, Depends
+from fastapi import Header, Depends, Response
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS auth_sessions(
     role TEXT PRIMARY KEY CHECK(role IN ('admin','player')),
     token_hash TEXT NOT NULL UNIQUE,
-    expires INTEGER NOT NULL
+    expires INTEGER NOT NULL,
+    login_hash TEXT NOT NULL
 );
 '''
 TTL = timedelta(hours=24)
@@ -34,20 +35,21 @@ def register(app, tx, fail, now, hashes, allow_legacy=False):
             role=code_role(value)
             if role: return role
         with tx() as c:
-            row=c.execute('SELECT role FROM auth_sessions WHERE token_hash=? AND expires>?',
+            row=c.execute('SELECT role,login_hash FROM auth_sessions WHERE token_hash=? AND expires>?',
                           (digest(value),int(now().timestamp()))).fetchone()
-            if not row: fail(401,'session invalid or expired')
+            if not row or not hmac.compare_digest(row['login_hash'],hashes[row['role']]): fail(401,'session invalid or expired')
             return row['role']
 
     @app.post('/auth/login')
-    def login(authorization:str=Header(default='')):
+    def login(response:Response,authorization:str=Header(default='')):
         role=code_role(bearer(authorization))
         if not role: fail(401,'invalid login code')
         token='wp_'+secrets.token_urlsafe(32)
         expires=int((now()+TTL).timestamp())
         with tx() as c:
-            c.execute('INSERT INTO auth_sessions VALUES(?,?,?) ON CONFLICT(role) DO UPDATE SET token_hash=excluded.token_hash,expires=excluded.expires',
-                      (role,digest(token),expires))
+            c.execute('INSERT INTO auth_sessions VALUES(?,?,?,?) ON CONFLICT(role) DO UPDATE SET token_hash=excluded.token_hash,expires=excluded.expires,login_hash=excluded.login_hash',
+                      (role,digest(token),expires,hashes[role]))
+        response.headers['Cache-Control']='no-store'
         return {'role':role,'token':token,'expires_at':expires}
 
     @app.get('/auth/me')
