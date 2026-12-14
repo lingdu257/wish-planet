@@ -225,3 +225,47 @@ def test_streak_guard_returns_when_it_cannot_protect_a_streak(c):
     result=match(c,2,kills=1,rank=3).json()
     assert result['game']['streak_guard_used'] is False
     assert card(c,ident)['state']=='owned'
+
+
+def test_same_card_type_limit_is_three(c):
+    match(c,kills=20,rank=3)
+    assert sum(1 for item in get(c,'/game/cards')['inventory'] if item['code']==1)==1
+    assert buy(c,1,'same-card-buy-002').status_code==200
+    assert buy(c,1,'same-card-buy-003').status_code==200
+    assert buy(c,1,'same-card-buy-004').status_code==409
+    assert sum(1 for item in get(c,'/game/cards')['inventory'] if item['code']==1)==3
+
+
+def test_total_inventory_limit_is_twelve(c):
+    match(c,1,kills=20,rank=1)
+    match(c,2,kills=20,rank=3)
+    match(c,3,kills=20,rank=3)
+    for code in [9,10,11,16,17,18,19,20,21,22]:
+        assert buy(c,code,f'inventory-card-{code:02}').status_code==200
+    assert len(get(c,'/game/cards')['inventory'])==12
+    assert buy(c,1,'inventory-overflow-001').status_code==409
+    assert len(get(c,'/game/cards')['inventory'])==12
+
+
+@pytest.mark.parametrize(
+    ('level','start','end'),
+    [(1,0,12),(2,12,26),(3,26,36),(4,36,40)],
+)
+def test_random_challenge_task_stays_inside_each_level(c,monkeypatch,level,start,end):
+    from backend import game as game_module
+    match(c,kills=1,rank=3)
+    monkeypatch.setattr(game_module,'randbelow',lambda upper:upper-1)
+    result=post(
+        c,'/admin/game/offers','admin',f'challenge-level-{level:02}',
+        {'match_id':'match-id-0001','level':level,'reason':'optional_challenge'},
+    )
+    assert result.status_code==200
+    assert result.json()['task']==end-1
+    assert start<=result.json()['task']<end
+
+
+def test_challenge_catalog_has_exact_four_level_counts(c):
+    from backend.app import RULES
+    assert [len(group) for group in RULES['penalties']]==[12,14,10,4]
+    assert sum(len(group) for group in RULES['penalties'])==40
+    assert RULES['penalties'][0][7]=='游戏内观察员'
