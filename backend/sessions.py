@@ -20,7 +20,7 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def register(app, tx, fail, now, hashes, allow_legacy=False):
+def register(app, tx, fail, now, hashes, allow_legacy=False, audit=None):
     def bearer(authorization):
         if not authorization.startswith('Bearer ') or len(authorization)>512:
             fail(401,'authentication required')
@@ -73,5 +73,5 @@ def register(app, tx, fail, now, hashes, allow_legacy=False):
             c.execute('DELETE FROM auth_sessions WHERE token_hash=?',(digest(value),))
         return {'logged_out':True}
 
-    accounts.register(app,tx,fail,now,auth,issue)
+    accounts.register(app,tx,fail,now,auth,issue,audit)
     return auth
