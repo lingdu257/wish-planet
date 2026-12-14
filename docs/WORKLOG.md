@@ -188,7 +188,8 @@
 - 后端首轮Run `49327071636`：98 passed、3 failed。
 - 失败原因：旧测试假设player永远是提问人，与新规则按随机asker授权冲突；另有一个测试错误地从public wallet读取管理员内部misses字段。
 - 未回退新规则；修正测试为根据本轮asker角色操作，并通过admin wallet核对内部misses。
-- 最终后端Run `49327548152`：**102 passed、0 failed**，8.17秒。
+- 首轮后端Run `49327548152`：101 passed、0 failed，8.17秒。
+- 随后新增V7 33件奖品价格/概率逐项快照测试，最终Run `49328807761`：**102 passed、0 failed**，13.54秒。
 - Android Kotlin compile-only Run `49327085094`：**BUILD SUCCESSFUL**，Gradle 8.9/JDK 17，14项任务成功；未运行APK assembly，未生成APK。
 
 ### 当前阶段进度
