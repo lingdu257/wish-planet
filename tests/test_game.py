@@ -194,7 +194,7 @@ def test_rare_catalog_is_visible_but_not_sold(c):
     assert len(rare)==8 and len({r['id'] for r in rare})==8
     assert [r['rarity'] for r in rare]==['SR','SR','SSR','SSR','SSR','SSR','UR','UR']
     assert all(not r['paid'] for r in rare)
-    assert {r['id'] for r in rare if r['availability']=='milestone_only'}=={'R01','R02','R03','R06','R07','R08'}
+    assert {r['id'] for r in rare if r['availability']=='milestone_only'}=={'R01','R02','R03','R04','R05','R06','R07','R08'}
     assert buy(c,24,'rare-not-sold').status_code==422
 
 
@@ -541,4 +541,66 @@ def test_dream_chest_free_single_open_and_replay(c,monkeypatch):
     assert card(c,r.json()['card_id'])['source']=='rare_chest'
     assert post(c,'/game/cards/rare-open',key='rare-dream-open',data=body).json()==r.json()
     assert post(c,'/game/cards/rare-open',key='rare-dream-again',data=body).status_code==409
+    assert get(c,'/wallet')==before
+
+
+def test_queen_selects_any_catalog_challenge_and_returns_if_incomplete(c,monkeypatch):
+    monkeypatch.setitem(__import__('backend.game',fromlist=['RARE_MILESTONES']).RARE_MILESTONES,27,1)
+    match(c,1,kills=0,rank=100)
+    ident=rare_claim(c,27,'rare-queen-claim').json()['card_id']
+    assert plan(c,2,card_id=ident).status_code==422
+    assert plan(c,3,card_id=ident,challenge_task=40).status_code==422
+    assert plan(c,4,card_id=ident,tier=1,challenge_task=0).status_code==422
+    assert plan(c,5,challenge_task=1).status_code==422
+    assert plan(c,6,card_id=ident,challenge_task=39).status_code==200
+    before=get(c,'/wallet')
+    out=match(c,6,kills=0,rank=100,social_completed=False).json()
+    assert out['game']['queen_task']=={'task':39,'completed':False}
+    assert card(c,ident)['state']=='owned' and get(c,'/wallet')==before
+    assert plan(c,7,card_id=ident,challenge_task=0).status_code==200
+    assert get(c,'/game/plans')[0]['challenge_task']==0
+    assert post(c,'/game/plans/match-id-0007/cancel',key='queen-cancel').status_code==200
+    assert card(c,ident)['state']=='owned'
+    assert plan(c,8,card_id=ident,challenge_task=17).status_code==200
+    assert match(c,8,kills=0,rank=100,social_completed=True).json()['game']['queen_task']=={'task':17,'completed':True}
+    assert card(c,ident)['state']=='used' and get(c,'/wallet')==before
+
+
+def test_truth_reversal_requires_both_participants_and_returns_on_decline(tmp_path,monkeypatch):
+    import sqlite3
+    monkeypatch.setitem(__import__('backend.game',fromlist=['RARE_MILESTONES']).RARE_MILESTONES,28,1)
+    db=tmp_path/'rare-truth.db'
+    c=TestClient(create_app(db,'a'*40,'b'*40,100000))
+    match(c,1,kills=0,rank=100)
+    ident=rare_claim(c,28,'rare-truth-claim').json()['card_id']
+    def open_truth(i):
+        if i!=1: match(c,i,kills=0,rank=100)
+        mid=f'match-id-{i:04}'
+        with sqlite3.connect(db) as conn:
+            conn.execute("UPDATE match_spins SET kind='truth',asker='admin',points=0 WHERE match_id=?",(mid,))
+        result=post(c,'/spin/claim',key=f'rare-truth-spin-{i}').json()
+        assert result['match_id']==mid
+        return '/spin/'+mid
+    path=open_truth(1)
+    before=get(c,'/wallet')
+    body={'action':'request','card_id':ident}
+    assert post(c,path+'/reverse','admin','rare-reverse-admin-request',body).status_code==403
+    assert post(c,path+'/reverse',key='rare-reverse-ask-1',data=body).json()['reversal_state']=='pending'
+    assert card(c,ident)['state']=='reserved'
+    assert post(c,path+'/reverse',key='rare-reverse-self',data={'action':'accept'}).status_code==403
+    assert post(c,path+'/reverse','admin','rare-reverse-reject',{'action':'decline'}).json()['reversal_state']=='declined'
+    assert card(c,ident)['state']=='owned'
+    assert post(c,path+'/reverse',key='rare-reverse-reask',data=body).status_code==409
+    path=open_truth(2)
+    assert post(c,path+'/reverse',key='rare-reverse-ask-2',data=body).status_code==200
+    assert post(c,path+'/finish',key='rare-reverse-finish',data={'completed':False}).status_code==200
+    assert card(c,ident)['state']=='owned'
+    path=open_truth(3)
+    assert post(c,path+'/reverse',key='rare-reverse-ask-3',data=body).status_code==200
+    c=TestClient(create_app(db,'a'*40,'b'*40,0))
+    result=post(c,path+'/reverse','admin','rare-reverse-confirm',{'action':'accept'})
+    assert result.status_code==200 and result.json()['asker']=='player'
+    assert result.json()['reversal_state']=='accepted' and card(c,ident)['state']=='used'
+    assert post(c,path+'/topic','admin','old-asker-rejected',{'designated':False}).status_code==403
+    assert post(c,path+'/topic',key='new-asker-topic',data={'designated':False}).status_code==200
     assert get(c,'/wallet')==before
