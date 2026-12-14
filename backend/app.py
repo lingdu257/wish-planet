@@ -41,6 +41,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     CREATE TABLE IF NOT EXISTS wallet(id INTEGER PRIMARY KEY CHECK(id=1), battle INTEGER NOT NULL CHECK(battle>=0), promo INTEGER NOT NULL CHECK(promo>=0), heart INTEGER NOT NULL CHECK(heart>=0), budget INTEGER NOT NULL CHECK(budget>=0), misses INTEGER NOT NULL CHECK(misses BETWEEN 0 AND 6));
     CREATE TABLE IF NOT EXISTS budget_ledger(id TEXT PRIMARY KEY, day TEXT NOT NULL, week TEXT NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, ref TEXT NOT NULL, created TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS operations(role TEXT,key TEXT,fingerprint TEXT,response TEXT,PRIMARY KEY(role,key));
+    CREATE TABLE IF NOT EXISTS admin_audit(id TEXT PRIMARY KEY,action TEXT NOT NULL,target TEXT NOT NULL,request TEXT NOT NULL,result TEXT NOT NULL,created TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,day TEXT,week TEXT,kind TEXT,battle INTEGER,promo INTEGER,heart INTEGER,rule TEXT,ref TEXT);
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, day TEXT, week TEXT,earned INTEGER NOT NULL,detail TEXT);
     CREATE TABLE IF NOT EXISTS draws(id TEXT PRIMARY KEY,day TEXT,week TEXT,kind TEXT,prize TEXT,selection TEXT,state TEXT,rule TEXT);
@@ -66,7 +67,9 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
         c.execute('INSERT INTO budget_ledger VALUES(?,?,?,?,?,?,?)',(uuid4().hex,d,w,kind,opening,'opening-balance',now().isoformat()))
     c.commit(); c.close()
     hashes={r:digest(t) for r,t in [('admin',admin_token),('player',player_token)]}
-    auth=sessions.register(app,tx,fail,now,hashes,allow_legacy)
+    def audit(c,action,target,request,result):
+        c.execute('INSERT INTO admin_audit VALUES(?,?,?,?,?,?)',(uuid4().hex,str(action)[:64],str(target)[:128],json.dumps(request,ensure_ascii=False),json.dumps(result,ensure_ascii=False),now().isoformat()))
+    auth=sessions.register(app,tx,fail,now,hashes,allow_legacy,audit)
     def permit(role,expected):
         if role!=expected: fail(403,'role not permitted')
     def wallet(c): return dict(c.execute('SELECT battle,promo,heart,budget,misses FROM wallet WHERE id=1').fetchone())
@@ -99,9 +102,28 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
                 if not hmac.compare_digest(fp,old['fingerprint']): fail(409,'idempotency key reused with different input')
                 return json.loads(old['response'])
             result=fn(c)
+            if role=='admin':
+                target=body.get('phone') or body.get('match_id') or body.get('order_id') or body.get('id') or body.get('kind') or ''
+                audit(c,body.get('op','admin_action'),target,body,result)
             c.execute('INSERT INTO operations VALUES(?,?,?,?)',(role,key,fp,json.dumps(result,ensure_ascii=False)))
             messages.emit(c,role,body,result,now)
             return result
+    @app.get('/admin/audit')
+    def admin_audit(limit:int=50,before:int|None=None,role=Depends(auth)):
+        permit(role,'admin')
+        if not 1<=limit<=100 or (before is not None and before<1): fail(422,'invalid audit cursor')
+        with tx() as c:
+            if before is None:
+                rows=c.execute('SELECT * FROM admin_audit ORDER BY rowid DESC LIMIT ?',(limit,)).fetchall()
+            else:
+                rows=c.execute('SELECT * FROM admin_audit WHERE rowid<? ORDER BY rowid DESC LIMIT ?',(before,limit)).fetchall()
+            out=[]
+            for row in rows:
+                item=dict(row)
+                item['request']=json.loads(item['request'])
+                item['result']=json.loads(item['result'])
+                out.append(item)
+            return {'events':out,'next_cursor':out[-1]['id'] if len(out)==limit else None}
     def reserve(c,amount,kind,ref):
         if amount<0: fail(500,'invalid negative budget reservation')
         if wallet(c)['budget']<amount: fail(409,'reward funding insufficient; draw or exchange paused')
