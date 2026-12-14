@@ -111,11 +111,12 @@ def test_growth_event_rows_cannot_be_updated_or_deleted(tmp_path):
 
 
 def test_contract_challenge_and_vault_events_are_source_triggered(c):
-    assert post(c,'/game/plans',{'match_id':'growth-contract-0002','tier':1},'growth-contract-plan').status_code==200
+    assert post(c,'/game/plans',{'match_id':'growth-match-0002','tier':1},'growth-contract-plan').status_code==200
     assert match(c,2,3,100).status_code==200
-    assert post(c,'/admin/game/offers',{'match_id':'growth-challenge-0003','level':1,'reason':'optional_challenge','task':0},'growth-offer','admin').status_code==200
-    assert post(c,'/game/offers/growth-challenge-0003/choose',{'choice':'entertainment'},'growth-challenge-choose').status_code==200
-    assert post(c,'/game/offers/growth-challenge-0003/finish',{'completed':True},'growth-challenge-finish').status_code==200
+    assert match(c,3,0,100).status_code==200
+    assert post(c,'/admin/game/offers',{'match_id':'growth-match-0003','level':1,'reason':'optional_challenge','task':0},'growth-offer','admin').status_code==200
+    assert post(c,'/game/offers/growth-match-0003/choose',{'choice':'entertainment'},'growth-challenge-choose').status_code==200
+    assert post(c,'/game/offers/growth-match-0003/finish',{'completed':True},'growth-challenge-finish').status_code==200
     assert match(c,4,0,100).status_code==200
     assert post(c,'/admin/game/offers',{'match_id':'growth-match-0004','level':2,'reason':'optional_challenge','task':12},'growth-vault-offer','admin').status_code==200
     chosen=post(c,'/game/offers/growth-match-0004/choose',{'choice':'virtual_collection'},'growth-vault-choose').json()
