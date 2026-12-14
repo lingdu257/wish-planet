@@ -1,4 +1,4 @@
-"""Wish Planet RC5: single-pair local core. No media collection endpoints."""
+"""Wish Planet RC11: single-pair local core. No media collection endpoints."""
 import hashlib, hmac, json, os, secrets, sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 from fastapi import FastAPI, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from . import fees, game, progress
+from . import fees, game, progress, messages
 
 RULES=json.loads(Path(__file__).with_name('rules.json').read_text())
 PRIZES={p['id']:p for p in RULES['prizes']}
@@ -22,7 +22,7 @@ def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 def create_app(db_path, admin_token, player_token, initial_budget=0):
     if min(len(admin_token),len(player_token))<32 or hmac.compare_digest(admin_token,player_token):
         raise ValueError('distinct tokens of at least 32 characters required')
-    app=FastAPI(title='Wish Planet RC5',version='0.5.0',docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title='Wish Planet RC5',version='0.11.0',docs_url=None,redoc_url=None,openapi_url=None)
     @contextmanager
     def tx():
         c=sqlite3.connect(db_path,timeout=10,isolation_level=None)
@@ -47,6 +47,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
     c.executescript(fees.SCHEMA)
     c.executescript(game.SCHEMA)
     c.executescript(progress.SCHEMA)
+    c.executescript(messages.SCHEMA)
     created=c.execute('INSERT OR IGNORE INTO wallet VALUES(1,0,50,0,?,0)',(initial_budget,)).rowcount
     if created:
         d,w=periods(); c.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?)',(uuid4().hex,d,w,'welcome',0,50,0,RULES['version'],'initial-welcome'))
@@ -82,6 +83,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
                 return json.loads(old['response'])
             result=fn(c)
             c.execute('INSERT INTO operations VALUES(?,?,?,?)',(role,key,fp,json.dumps(result,ensure_ascii=False)))
+            messages.emit(c,role,body,result,now)
             return result
     def reserve(c,amount):
         if wallet(c)['budget']<amount: fail(409,'reward funding insufficient; draw or exchange paused')
@@ -129,8 +131,9 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
     allocate_principal=fees.register(app,auth,permit,tx,once,wallet,public_wallet,change,fail,periods,now)
     game_match=game.register(app,RULES,auth,permit,tx,once,wallet,public_wallet,change,fail,periods,now,cap)
     progress.register(app,PRIZES,auth,permit,tx,once,wallet,change,fail,cap)
+    messages.register(app,auth,tx,once,fail)
     @app.get('/health')
-    def health(): return {'status':'ok','version':'0.5.0'}
+    def health(): return {'status':'ok','version':'0.11.0'}
     @app.get('/rules')
     def rules(role=Depends(auth)): return RULES
     @app.get('/wallet')
