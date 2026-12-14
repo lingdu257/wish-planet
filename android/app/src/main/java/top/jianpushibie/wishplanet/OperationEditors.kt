@@ -1,6 +1,8 @@
 package top.jianpushibie.wishplanet
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -131,7 +133,7 @@ internal fun MatchEditor(plans: JSONArray, enabled: Boolean, propose: (String, J
             kills=n
             if (grenades+4*squads>n) { grenades=0; squads=0 }
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        Row(modifier=Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             listOf(0,5,10,15,20).forEach { n ->
                 FilterChip(selected=kills==n,onClick={
                     kills=n
@@ -140,7 +142,7 @@ internal fun MatchEditor(plans: JSONArray, enabled: Boolean, propose: (String, J
             }
         }
         MatchChoice("实际排名",rank,1..100,enabled){rank=it}
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        Row(modifier=Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             listOf(1,2,3,5,10).forEach { n ->
                 FilterChip(selected=rank==n,onClick={rank=n},
                     label={Text(if(n==1) "吃鸡" else "第$n")},enabled=enabled)
