@@ -158,8 +158,8 @@ def test_player_only_plan_cancellation(c):
 def test_card_catalog_matches_confirmed_base_inventory(c):
     catalog=get(c,'/game/cards')['catalog']
     assert len(catalog)==23
-    assert sum(1 for item in catalog if item['purchasable'])==15
-    assert [item['code'] for item in catalog if item['availability']=='preview_only']==[5,6,7,8,13,14,15]
+    assert sum(1 for item in catalog if item['purchasable'])==16
+    assert [item['code'] for item in catalog if item['availability']=='preview_only']==[5,6,7,8,14,15]
     assert catalog[14]['availability']=='preview_only'
     assert catalog[14]['purchasable'] is False
     assert catalog[14]['price']==0
