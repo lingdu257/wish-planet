@@ -217,7 +217,7 @@ def test_streak_guard_preserves_one_non_chicken_match_and_is_consumed(c):
 
 
 def test_streak_guard_returns_when_it_cannot_protect_a_streak(c):
-    match(c,1,kills=1,rank=3)
+    match(c,1,kills=20,rank=3)
     ident=buy(c,12,'streak-guard-no-streak').json()['card_id']
     assert plan(c,2,card_id=ident).status_code==200
     result=match(c,2,kills=1,rank=3).json()
