@@ -53,3 +53,71 @@
 - `docs/CURRENT_CHECKPOINT.md` 已创建，提交：`23c17181d8c39a8f41bc2f1bdb46359809bdf5da`。
 - 当前阶段分支最新提交为上述SHA。
 - 本次工作仍未修改业务代码、运行测试、部署服务器或编译APK。
+
+
+## 2026-12-14｜阶段01确认与阶段02首批执行
+
+### 阶段01确认
+用户在阶段01确认提示后回复“继续”。按上下文确认采用`PHASE_01_RULE_BASELINE.md`第2.3节来源优先级：
+1. 用户最新明确要求最高优先。
+2. V7双方讨论版恢复原始玩法意图。
+3. V7转盘手册约束对外表达。
+4. RC16代码用于确认实际实现，不用来删减历史规则。
+5. 新功能单独标记，冲突先登记。
+阶段01正式100%完成，规则基线冻结。个别玩法细节仍保留在OPEN_DECISIONS，进入对应阶段前再确认。
+
+阶段01冻结记录：
+- `docs/PHASE_01_RULE_BASELINE.md`：`e3ae0e5b4f87d8d206c9bf076f0684c2d1bc7cd2`
+- `docs/OPEN_DECISIONS.md`来源优先级确认：`e057739f954dc955f10030377f3e83a79be3748b`
+- `docs/PROJECT_ROADMAP.md`：`cf182d61e5cb2a52ac2ad2cb076b15a9bd2eeed6`
+
+### 阶段02项目分支
+从阶段01最新留痕提交`2e15e0bfcbb721b6c42d2462b53b645196ac77fa`创建独立分支：
+`work/phase-02-ledger-audit-20261214`
+不修改main，不覆盖阶段01分支。
+
+### 本次源码审计
+实际重新读取并核对：
+- `backend/app.py`
+- `backend/fees.py`
+- `tests/test_fees.py`
+- `tests/test_core.py`
+- `android/.../FeePage.kt`
+- `android/.../MainActivity.kt`
+- `android/.../Actions.kt`
+并检查游戏模块、进度模块和转盘模块的积分变动路径。
+
+确认当前钱包内部字段为battle/promo/heart/budget；安卓首页把battle+promo合并显示为赏金积分，heart单独显示；商城兑换优先promo，再battle，最后才使用明确确认的heart。基础道具消费battle。
+
+### 首批修改与提交
+- `backend/app.py`：新增budget_ledger、旧库期初余额快照、管理员预算流水API；所有预算充值/预留/返还改为同事务留痕；生产模式所有商城兑换都要求精确价格及本金确认；exchange订单缺失原始账本时拒绝兑现。提交`1d3c29bc5ad39fe0ad4eb4162b3a7efbb03466db`。
+- `FeePage.kt`：修正本金/赠送积分单位，避免与人民币“分”混淆。提交`17c8ed157f266db5111909a5ceda8efe58489efb`。
+- `MainActivity.kt`：增加积分流水页；管理员额外显示预算流水。提交`182f3bb69af4e97a3bdd7600ccebbdda3853c21e`。
+- `tests/test_economy_audit.py`：新增费用分档边界、选择变更、跨批次本金分配、预算流水对账、旧库迁移、缺失账本兑现拒绝、生产价格确认测试。初始提交`7278324dfdde353be481ca3a2d578adca25b9fad`，随后修正生产会话测试和promo余额断言，当前测试文件最新提交`f5c1e8d1419a24e56f880047d135e54f9e70958a`。
+- `.github/workflows/backend-check.yml`：只对阶段02分支的backend/tests变更自动运行pytest，不构建APK。提交`2033d999d8151bc02e16d78a19bc75c4ccf40fed`。
+
+### CI实际结果
+- Run ID `49278355873`：96 passed、1 failed。新增测试错误预期promo=87，实际应为37（兑换已先消耗原有50分promo）。
+- Run ID `49278630809`：仍因该测试的第二处promo断言未同步修正而失败；96 passed、1 failed。
+- 已将两处断言都改为37；第三次Run ID `49279297510`在本条工作日志更新时为进行中，尚不能记为通过。
+- GitHub Actions失败属于测试预期断言未同步，不应把它描述为后端代码已经通过。等待第三次结果；若仍失败，读取具体日志修复后再运行。
+
+### 文档与进度
+- `docs/PHASE_02_LEDGER_AUDIT.md`：`4ce1f31359ae9c17c61f5e3c288e130d3594426e`，后更新进度至66%，提交`9d971ca2c5c229b37b34f449c31edef10446a9d1`。
+- `docs/PROJECT_ROADMAP.md`阶段进度计算更新至15.92%，提交`aece5975faf11cf84ae1d953979c3fd2fc519547`。
+- `docs/OPEN_DECISIONS.md`追加E01–E06状态，提交`8f40ca472cc5cf8f15e99cf29a94acced193ceab`。
+- 阶段02当前完成度按子任务权重计算66%；后端回归仍未通过，安卓尚未编译，故不能标记阶段02完成。
+
+### 未执行
+- 未部署或修改阿里云。
+- 未修改生产数据库。
+- 未编译Android APK（包括正式版）。
+- 未执行真机验收。
+- 未合并到main。
+
+### 下一步
+1. 检查CI Run ID `49279297510`最终结果并读取日志。
+2. 如通过，追加全量测试通过记录；如失败，按日志修复并再次触发。
+3. 复查budget_ledger合计与wallet.budget一致性，核对所有预算变动路径。
+4. 完成安卓代码静态复查；不生成APK。
+5. 阶段02最终复审、更新检查点和交接后再进入阶段03。
