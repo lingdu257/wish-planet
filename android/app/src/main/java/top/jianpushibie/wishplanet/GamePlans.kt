@@ -93,16 +93,33 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
 }
 
 @Composable
-internal fun GamePlanRecord(plan: JSONObject, enabled:Boolean,
+internal fun GamePlanRecord(plan: JSONObject, cards:JSONObject, enabled:Boolean,
                             propose:(String,JSONObject,String)->Unit) {
     val id=plan.optString("match_id")
     val state=plan.optString("state")
+    val inventory=cards.optJSONArray("inventory").rows()
+    val catalog=cards.optJSONArray("catalog").rows().associateBy { it.optInt("code") }
+    val equipped=inventory.firstOrNull { it.optString("id")==plan.optString("card_id") }
+    val equippedInfo=equipped?.let { catalog[it.optInt("code")] }
+    val result=runCatching { JSONObject(plan.optString("result")) }.getOrNull()
     Panel {
         Text("对局计划",fontWeight=FontWeight.Bold)
         Text(id,style=MaterialTheme.typography.bodySmall)
         Text("契约等级："+plan.optInt("tier")+" · "+when(state){
             "open"->"待结算";"settled"->"已结算";"cancelled"->"已取消";else->"未知状态"
         })
+        if(equippedInfo!=null) {
+            Text("本局道具："+equippedInfo.optString("name"),fontWeight=FontWeight.Bold)
+            Text("效果："+equippedInfo.optString("effect"),style=MaterialTheme.typography.bodySmall)
+            Text("道具状态："+when(equipped?.optString("state")) {
+                "used"->"已消耗";"owned"->"已返还";"reserved"->"装备中";else->"状态未知"
+            },style=MaterialTheme.typography.bodySmall)
+        }
+        val social=result?.optJSONObject("social_card")
+        if(social!=null) {
+            Text("互动卡确认："+social.optString("name")+" · "+if(social.optBoolean("completed"))"双方确认完成" else "未完成，卡片已返还",
+                style=MaterialTheme.typography.bodySmall)
+        }
         if(state=="open" && id.matches(Regex("[A-Za-z0-9_-]{8,128}"))) {
             OutlinedButton(enabled=enabled,onClick={
                 propose("/game/plans/$id/cancel",JSONObject(),"取消未结算计划；已装备道具按服务端规则返还。")
@@ -110,3 +127,4 @@ internal fun GamePlanRecord(plan: JSONObject, enabled:Boolean,
         }
     }
 }
+
