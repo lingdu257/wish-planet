@@ -78,7 +78,7 @@ def test_random_recommendation_ignores_admin_choice(tmp_path):
 def test_truth_second_wheel_is_controlled_by_assigned_asker(tmp_path):
     import sqlite3
     path=tmp_path/'asker.db'
-    c=setup(tmp_path)
+    c=TestClient(create_app(path,'a'*40,'b'*40,100000))
     assert post(c,'/admin/matches','admin','asker-match-0001',
                 {'match_id':'asker-match-0001','kills':0,'rank':100}).status_code==200
     with sqlite3.connect(path) as db:
