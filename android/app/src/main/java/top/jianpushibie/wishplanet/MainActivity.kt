@@ -478,6 +478,9 @@ private fun WishPlanet() {
                             items(data.cards.optJSONArray("inventory").objects()) { card ->
                                 Panel { Text((catalog[card.optInt("code")] ?: rareCatalog[card.optInt("code")])?.optString("name") ?: "道具")
                                     Text(card.optString("state"))
+                                    if(card.optInt("code")==30 && card.optString("state")=="owned" && !data.admin) Button(enabled=canAct,onClick={
+                                        propose("/game/cards/rare-open",JSONObject().put("card_id",card.optString("id")),"免费开启梦幻宝箱，随机获得一张基础道具。")
+                                    }){Text("免费开启宝箱")}
                                     if(card.optInt("code")==15) Text("任务：淘汰 "+card.optInt("task_kills")+" · 排名≤"+card.optInt("task_rank")+" · 奖励最多 "+card.optInt("task_reward")+" 积分") }
                             }
                             item { Text("基础道具 · 23张", fontWeight = FontWeight.Bold) }
