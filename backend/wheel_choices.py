@@ -34,7 +34,7 @@ def register(app,rules,auth,permit,tx,once,fail):
         if kind=='gift':
             return [{'value':p['id'],'label':p['name']} for p in rules['prizes']]
         if kind=='contract':
-            return [{'value':str(i+1),'label':f"契约 {i+1} · 淘汰{v['kills']}人 · 前{v['rank']}"} for i,v in enumerate(rules['contracts'])]
+            return [{'value':str(i+1),'label':f"契约 {i+1} · 淘汰{v['kills']}人 · "+("无排名要求" if v['rank']>=100 else f"前{v['rank']}")} for i,v in enumerate(rules['contracts'])]
         if kind=='card':
             return [{'value':r['id'],'label':rules['cards'][r['code']-1]['name']}
                     for r in c.execute("SELECT id,code FROM game_cards WHERE state='owned' ORDER BY rowid")
@@ -51,8 +51,11 @@ def register(app,rules,auth,permit,tx,once,fail):
                 opts=options(c,kind)
                 preset=c.execute('SELECT value FROM wheel_presets WHERE kind=?',(kind,)).fetchone()
                 latest=c.execute('SELECT value,label,mode FROM wheel_recommendations WHERE kind=?',(kind,)).fetchone()
+                available_preset=next((x for x in opts if preset and x['value']==preset['value']),None)
                 out.append({'kind':kind,'options':opts,
-                    'preset':next((x for x in opts if preset and x['value']==preset['value']),None),
+                    'preset':available_preset,
+                    'preset_value':preset['value'] if preset else None,
+                    'preset_unavailable':bool(preset and available_preset is None),
                     'latest':dict(latest) if latest else None})
             return {'categories':out}
 
