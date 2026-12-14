@@ -266,3 +266,41 @@ def test_lucky_chest_task_is_free_fixed_and_consumed_only_for_actual_reward(c,mo
     assert card(c,ident)['state']=='used'
     result=match(c,6,kills=20,rank=1).json()
     assert all(d['code']!=15 for d in result['game']['drops'])
+
+
+def test_ssr_collection_explicit_choice_restore_and_release(c):
+    match(c,1,kills=12)
+    offer(c,1,2,12)
+    assert choose(c,1,'virtual_collection_ssr').status_code==422
+    assert choose(c,1,'decline').status_code==200
+    match(c,2,kills=12)
+    assert offer(c,2,4,36).status_code==200
+    before=get(c,'/wallet')
+    created=choose(c,2,'virtual_collection_ssr')
+    assert created.status_code==200
+    vid=created.json()['virtual_collection']
+    assert get(c,'/wallet')==before
+    v=next(v for v in get(c,'/game/vault') if v['id']==vid)
+    assert v['level']=='SSR' and v['state']=='open'
+    assert plan(c,3,vault_id=vid).json()['vault_goal']==[12,1]
+    assert match(c,3,kills=12,rank=2).json()['game']['vault_restored'] is False
+    assert plan(c,4,vault_id=vid).status_code==200
+    assert match(c,4,kills=11,rank=1).json()['game']['vault_restored'] is False
+    assert plan(c,5,vault_id=vid).status_code==200
+    assert match(c,5,kills=12,rank=1).json()['game']['vault_restored'] is True
+    assert next(v for v in get(c,'/game/vault') if v['id']==vid)['state']=='restored'
+
+
+def test_ssr_discount_requires_win_and_nine_eliminations(c):
+    match(c,1,kills=12)
+    offer(c,1,4,36)
+    vid=choose(c,1,'virtual_collection_ssr').json()['virtual_collection']
+    ident=buy(c,13,'ssr-discount-buy').json()['card_id']
+    assert plan(c,2,vault_id=vid,card_id=ident).json()['vault_goal']==[9,1]
+    assert match(c,2,kills=9,rank=2).json()['game']['vault_restored'] is False
+    assert card(c,ident)['state']=='owned'
+    assert plan(c,3,vault_id=vid,card_id=ident).status_code==200
+    result=match(c,3,kills=9,rank=1).json()
+    assert result['game']['vault_restored'] is True
+    assert result['game']['vault_discount_used'] is True
+    assert card(c,ident)['state']=='used'
