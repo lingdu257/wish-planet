@@ -1,0 +1,519 @@
+{
+  "version": "6.0-rc1",
+  "prizes": [
+    {
+      "id": "G01",
+      "name": "棒棒糖",
+      "points": 20,
+      "category": "实物",
+      "free_ppm": 30000,
+      "custom_ppm": 150000
+    },
+    {
+      "id": "G02",
+      "name": "软糖",
+      "points": 50,
+      "category": "实物",
+      "free_ppm": 12000,
+      "custom_ppm": 60000
+    },
+    {
+      "id": "G03",
+      "name": "巧克力",
+      "points": 100,
+      "category": "实物",
+      "free_ppm": 6000,
+      "custom_ppm": 30000
+    },
+    {
+      "id": "G04",
+      "name": "小零食礼包",
+      "points": 150,
+      "category": "实物",
+      "free_ppm": 4000,
+      "custom_ppm": 20000
+    },
+    {
+      "id": "G05",
+      "name": "冰淇淋",
+      "points": 180,
+      "category": "实物",
+      "free_ppm": 3333,
+      "custom_ppm": 16667
+    },
+    {
+      "id": "G06",
+      "name": "奶茶",
+      "points": 250,
+      "category": "实物",
+      "free_ppm": 2400,
+      "custom_ppm": 12000
+    },
+    {
+      "id": "G07",
+      "name": "小蛋糕",
+      "points": 350,
+      "category": "实物",
+      "free_ppm": 1714,
+      "custom_ppm": 8571
+    },
+    {
+      "id": "G08",
+      "name": "炸鸡套餐",
+      "points": 450,
+      "category": "实物",
+      "free_ppm": 1333,
+      "custom_ppm": 6667
+    },
+    {
+      "id": "G09",
+      "name": "可爱挂件",
+      "points": 500,
+      "category": "实物",
+      "free_ppm": 1200,
+      "custom_ppm": 6000
+    },
+    {
+      "id": "G10",
+      "name": "精美抱枕",
+      "points": 600,
+      "category": "实物",
+      "free_ppm": 1000,
+      "custom_ppm": 5000
+    },
+    {
+      "id": "G11",
+      "name": "毛绒玩偶",
+      "points": 1000,
+      "category": "实物",
+      "free_ppm": 600,
+      "custom_ppm": 3000
+    },
+    {
+      "id": "G12",
+      "name": "大型零食礼包",
+      "points": 1200,
+      "category": "实物",
+      "free_ppm": 500,
+      "custom_ppm": 2500
+    },
+    {
+      "id": "G13",
+      "name": "夜市小吃之旅",
+      "points": 500,
+      "category": "体验/自选",
+      "free_ppm": 1200,
+      "custom_ppm": 6000
+    },
+    {
+      "id": "G14",
+      "name": "电影院观影",
+      "points": 600,
+      "category": "体验/自选",
+      "free_ppm": 1000,
+      "custom_ppm": 5000
+    },
+    {
+      "id": "G15",
+      "name": "线下烧烤",
+      "points": 800,
+      "category": "体验/自选",
+      "free_ppm": 750,
+      "custom_ppm": 3750
+    },
+    {
+      "id": "G16",
+      "name": "线下火锅",
+      "points": 1200,
+      "category": "体验/自选",
+      "free_ppm": 500,
+      "custom_ppm": 2500
+    },
+    {
+      "id": "G17",
+      "name": "猫咖体验",
+      "points": 1500,
+      "category": "体验/自选",
+      "free_ppm": 400,
+      "custom_ppm": 2000
+    },
+    {
+      "id": "G18",
+      "name": "DIY手工体验",
+      "points": 1800,
+      "category": "体验/自选",
+      "free_ppm": 333,
+      "custom_ppm": 1667
+    },
+    {
+      "id": "G19",
+      "name": "电影＋奶茶",
+      "points": 850,
+      "category": "体验/自选",
+      "free_ppm": 706,
+      "custom_ppm": 3529
+    },
+    {
+      "id": "G20",
+      "name": "夜市寻宝计划",
+      "points": 1000,
+      "category": "体验/自选",
+      "free_ppm": 600,
+      "custom_ppm": 3000
+    },
+    {
+      "id": "G21",
+      "name": "逛夜市＋烧烤",
+      "points": 1300,
+      "category": "体验/自选",
+      "free_ppm": 462,
+      "custom_ppm": 2308
+    },
+    {
+      "id": "G22",
+      "name": "治愈快乐计划",
+      "points": 1800,
+      "category": "体验/自选",
+      "free_ppm": 333,
+      "custom_ppm": 1667
+    },
+    {
+      "id": "G23",
+      "name": "电影＋晚餐",
+      "points": 2000,
+      "category": "体验/自选",
+      "free_ppm": 300,
+      "custom_ppm": 1500
+    },
+    {
+      "id": "G24",
+      "name": "游乐园体验",
+      "points": 3000,
+      "category": "体验/自选",
+      "free_ppm": 200,
+      "custom_ppm": 1000
+    },
+    {
+      "id": "G25",
+      "name": "水族馆体验",
+      "points": 3000,
+      "category": "体验/自选",
+      "free_ppm": 200,
+      "custom_ppm": 1000
+    },
+    {
+      "id": "G26",
+      "name": "蓝色梦境计划",
+      "points": 3500,
+      "category": "体验/自选",
+      "free_ppm": 171,
+      "custom_ppm": 857
+    },
+    {
+      "id": "G27",
+      "name": "精美心愿礼物",
+      "points": 4000,
+      "category": "实物",
+      "free_ppm": 150,
+      "custom_ppm": 750
+    },
+    {
+      "id": "G28",
+      "name": "专属快乐一日游",
+      "points": 5000,
+      "category": "体验/自选",
+      "free_ppm": 120,
+      "custom_ppm": 600
+    },
+    {
+      "id": "G29",
+      "name": "神秘心愿计划",
+      "points": 5000,
+      "category": "体验/自选",
+      "free_ppm": 120,
+      "custom_ppm": 600
+    },
+    {
+      "id": "G30",
+      "name": "高级心愿礼物",
+      "points": 8000,
+      "category": "实物",
+      "free_ppm": 75,
+      "custom_ppm": 375
+    },
+    {
+      "id": "G31",
+      "name": "梦幻惊喜礼盒",
+      "points": 10000,
+      "category": "实物",
+      "free_ppm": 60,
+      "custom_ppm": 300
+    },
+    {
+      "id": "G32",
+      "name": "特别心愿计划",
+      "points": 15000,
+      "category": "体验/自选",
+      "free_ppm": 40,
+      "custom_ppm": 200
+    },
+    {
+      "id": "G33",
+      "name": "终极心愿奖励",
+      "points": 20000,
+      "category": "实物",
+      "free_ppm": 30,
+      "custom_ppm": 150
+    }
+  ],
+  "cards": [
+    {
+      "name": "小型护盾卡",
+      "price": 2,
+      "effect": "抵消最多5分"
+    },
+    {
+      "name": "中型护盾卡",
+      "price": 5,
+      "effect": "抵消最多10分"
+    },
+    {
+      "name": "高级护盾卡",
+      "price": 8,
+      "effect": "抵消最多15分"
+    },
+    {
+      "name": "免死金牌",
+      "price": 12,
+      "effect": "抵消普通惩罚，最多25分"
+    },
+    {
+      "name": "重生卡",
+      "price": 8,
+      "effect": "特殊挑战重试一次"
+    },
+    {
+      "name": "特赦卡",
+      "price": 5,
+      "effect": "取消一次娱乐挑战"
+    },
+    {
+      "name": "改命卡",
+      "price": 2,
+      "effect": "更换一次未开始的挑战"
+    },
+    {
+      "name": "偷天换日卡",
+      "price": 5,
+      "effect": "扣分改为游戏挑战"
+    },
+    {
+      "name": "双倍赏金卡",
+      "price": 5,
+      "effect": "额外最多10分"
+    },
+    {
+      "name": "三倍暴击卡",
+      "price": 10,
+      "effect": "额外最多20分"
+    },
+    {
+      "name": "吃鸡悬赏卡",
+      "price": 3,
+      "effect": "吃鸡额外8分"
+    },
+    {
+      "name": "连胜守护卡",
+      "price": 8,
+      "effect": "一次失败不中断记录"
+    },
+    {
+      "name": "藏宝阁折扣卡",
+      "price": 3,
+      "effect": "减免30%，最多10分且不低于原抵消分"
+    },
+    {
+      "name": "商城优惠卡",
+      "price": 10,
+      "effect": "九折，最多减30分"
+    },
+    {
+      "name": "幸运宝箱卡",
+      "price": 5,
+      "effect": "额外任务8–15分"
+    },
+    {
+      "name": "女王令",
+      "price": 5,
+      "effect": "下一局担任战术指挥"
+    },
+    {
+      "name": "老板保镖卡",
+      "price": 5,
+      "effect": "下一局身份互换保护"
+    },
+    {
+      "name": "反转卡",
+      "price": 8,
+      "effect": "邀请老板接受挑战"
+    },
+    {
+      "name": "指定跳伞卡",
+      "price": 2,
+      "effect": "决定跳伞点"
+    },
+    {
+      "name": "武器交换卡",
+      "price": 2,
+      "effect": "安全时交换武器"
+    },
+    {
+      "name": "身份互换卡",
+      "price": 10,
+      "effect": "下一局角色互换"
+    },
+    {
+      "name": "专属点歌卡",
+      "price": 5,
+      "effect": "邀请老板唱歌"
+    },
+    {
+      "name": "休战卡",
+      "price": 0,
+      "effect": "随时暂停，无限次数"
+    }
+  ],
+  "penalties": [
+    [
+      "专属司机",
+      "老板导航员",
+      "武器盲盒",
+      "服装封印",
+      "跳伞命运",
+      "后勤部长",
+      "新闻主播",
+      "摄影师",
+      "载具管理员",
+      "趣味称呼",
+      "禁用最爱",
+      "动作模仿"
+    ],
+    [
+      "单枪作战",
+      "手枪先锋",
+      "霰弹专家",
+      "投掷大师",
+      "武器轮换",
+      "专属护卫",
+      "装备互换",
+      "近战勇士",
+      "禁用惯用枪",
+      "徒步旅行",
+      "双人同步",
+      "物资清单",
+      "空投猎人",
+      "战场医生"
+    ],
+    [
+      "三枪战神",
+      "精准射手",
+      "全能战士",
+      "极限后勤",
+      "贴身保镖",
+      "双重守护",
+      "逆境战神",
+      "命运组合",
+      "战术执行官",
+      "神秘猎人"
+    ],
+    [
+      "极限护航",
+      "武器大师",
+      "全能契约",
+      "命运审判"
+    ]
+  ],
+  "limits": {
+    "match": 30,
+    "day": 80,
+    "week": 400,
+    "fee_bonus_week": 150,
+    "custom_week": 2,
+    "free_daily": 1,
+    "custom_claim_price": 20,
+    "pity": 7
+  },
+  "streak": [
+    0,
+    0,
+    2,
+    5,
+    8,
+    12,
+    16,
+    21,
+    27,
+    33,
+    40
+  ],
+  "vault": [
+    {
+      "level": "N",
+      "offset": 5,
+      "redeem": 7
+    },
+    {
+      "level": "R",
+      "offset": 10,
+      "redeem": 14
+    },
+    {
+      "level": "SR",
+      "offset": 15,
+      "redeem": 21
+    },
+    {
+      "level": "SSR",
+      "offset": 20,
+      "redeem": 28
+    }
+  ],
+  "contracts": [
+    {
+      "kills": 3,
+      "rank": 100,
+      "bonus": 3,
+      "penalty": 1
+    },
+    {
+      "kills": 5,
+      "rank": 100,
+      "bonus": 5,
+      "penalty": 2
+    },
+    {
+      "kills": 8,
+      "rank": 100,
+      "bonus": 10,
+      "penalty": 5
+    },
+    {
+      "kills": 10,
+      "rank": 3,
+      "bonus": 15,
+      "penalty": 8
+    },
+    {
+      "kills": 12,
+      "rank": 1,
+      "bonus": 25,
+      "penalty": 12
+    },
+    {
+      "kills": 15,
+      "rank": 1,
+      "bonus": 40,
+      "penalty": 20
+    }
+  ]
+}
