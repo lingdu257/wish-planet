@@ -63,7 +63,6 @@ def test_free_draw_seven_miss_pity_survives_restart(tmp_path,monkeypatch):
     assert pity['prize']['id']=='G01'
     assert pity['misses']==0
     assert c.get('/wallet',headers=h()).json()['misses']==0
-    assert c.get('/draws',headers=h())[0]['pity'] if False else True
 
 
 def test_custom_draw_keeps_unselected_probability_as_miss_and_charges_only_on_accept(tmp_path,monkeypatch):
