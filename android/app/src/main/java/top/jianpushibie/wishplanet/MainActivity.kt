@@ -426,16 +426,17 @@ private fun WishPlanet() {
                                 if (!data.admin) {
                                     val reward = data.wallet.optInt("battle") + data.wallet.optInt("promo")
                                     val price = p.optInt("points")
-                                    val coupon = data.cards.optJSONArray("inventory").objects().firstOrNull { it.optInt("code")==14 && it.optString("state")=="owned" }
-                                    if(coupon!=null) {
-                                        val discount=minOf(price/10,30)
+                                    val coupons = data.cards.optJSONArray("inventory").objects().filter { it.optInt("code") in listOf(14,29,31) && it.optString("state")=="owned" }.distinctBy{it.optInt("code")}
+                                    coupons.forEach { coupon ->
+                                        val couponName=when(coupon.optInt("code")){29->"心愿折扣券";31->"终极心愿券";else->"商城优惠卡"}
+                                        val discount=when(coupon.optInt("code")){29->minOf(price/5,60);31->minOf(price,100);else->minOf(price/10,30)}
                                         val payable=price-discount
                                         val principal=(payable-reward).coerceAtLeast(0)
                                         OutlinedButton(enabled=canAct && principal<=data.wallet.optInt("heart"),onClick={
                                             propose("/shop/exchange",JSONObject().put("prize_id",p.optString("id")).put("use_heart",principal>0)
                                                 .put("expected_price",payable).put("expected_heart",principal).put("discount_card_id",coupon.optString("id")),
-                                                "使用商城优惠卡：原价 $price，优惠 $discount，实付 $payable 积分，其中本金 $principal 积分。确认后预留卡片，取消订单返还。")
-                                        }){Text("用优惠卡 · $payable 积分")}
+                                                "使用 $couponName：原价 $price，优惠 $discount，实付 $payable 积分，其中本金 $principal 积分。确认后预留卡片，取消订单返还。")
+                                        }){Text("$couponName · $payable 积分")}
                                     }
                                     Button(enabled = canAct && reward >= price, onClick = {
                                         propose("/shop/exchange", JSONObject().put("prize_id",p.optString("id")).put("use_heart",false).put("expected_price",price).put("expected_heart",0), "兑换 " + p.optString("name") + "，消耗 " + price + " 奖励积分")
@@ -472,9 +473,10 @@ private fun WishPlanet() {
                         }
                         3 -> {
                             val catalog = data.cards.optJSONArray("catalog").objects().associateBy { it.optInt("code") }
+                            val rareCatalog = data.cards.optJSONArray("rare_catalog").objects().associateBy { it.optInt("code") }
                             item { Text("已获得的道具"); TextButton(onClick={tab=12}){Text("开启道具推荐转盘")} }
                             items(data.cards.optJSONArray("inventory").objects()) { card ->
-                                Panel { Text(catalog[card.optInt("code")]?.optString("name") ?: "道具")
+                                Panel { Text((catalog[card.optInt("code")] ?: rareCatalog[card.optInt("code")])?.optString("name") ?: "道具")
                                     Text(card.optString("state"))
                                     if(card.optInt("code")==15) Text("任务：淘汰 "+card.optInt("task_kills")+" · 排名≤"+card.optInt("task_rank")+" · 奖励最多 "+card.optInt("task_reward")+" 积分") }
                             }
@@ -499,11 +501,17 @@ private fun WishPlanet() {
                                     }
                             }
                             item { Text("稀有道具 · 8张", fontWeight = FontWeight.Bold) }
-                            items(data.rules.optJSONArray("rare_cards").objects()) { card ->
+                            items(rareCatalog.values.toList().sortedBy{it.optInt("code")}) { card ->
                                 Panel {
                                     Text(card.optString("rarity")+" · "+card.optString("name"),fontWeight=FontWeight.Bold)
                                     Text(card.optString("effect"))
-                                    Text("尚未开放 · 不收费抽卡")
+                                    if(card.optString("availability")=="milestone_only") {
+                                        Text("累计对局："+card.optInt("played")+" / "+card.optInt("required_matches"))
+                                        if(card.optBoolean("claimed")) Text("已领取")
+                                        else if(!data.admin) Button(enabled=canAct&&card.optBoolean("claimable"),onClick={
+                                            propose("/game/cards/rare-claim",JSONObject().put("code",card.optInt("code")),"免费领取 "+card.optString("name"))
+                                        }){Text("免费领取")}
+                                    } else Text("尚未开放 · 不收费抽卡")
                                 }
                             }
                         }
