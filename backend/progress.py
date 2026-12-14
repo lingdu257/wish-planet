@@ -18,7 +18,8 @@ ACHIEVEMENTS = [
     ('wins500','神话女战神','wins',500,200),('kills10000','万人斩','kills',10000,300),
     ('teamwork50','默契搭档','teamwork',50,100),('food5','美食收藏家','foods',5,0),
     ('experience3','快乐旅行家','experiences',3,0),
-    ('draw3','幸运新星','collection',3,0),('draw5','幸运达人','collection',5,10),('draw8','幸运收藏者','collection',8,0),('draw10','幸运大师','collection',10,20),
+    ('draw3','幸运新星','collection',3,0),('draw5','幸运达人','collection',5,10),
+    ('draw8','幸运收藏者','collection',8,0),('draw10','幸运大师','collection',10,20),
     ('draw15','幸运探索者','collection',15,0),('draw20','幸运专家','collection',20,50),('draw25','幸运女王','collection',25,0),('draw33','终极收藏家','collection',33,200),
 ]
 FOODS = {'G01','G02','G03','G04','G05','G06','G07','G08','G12','G15','G16','G19','G21','G23'}
