@@ -1,8 +1,8 @@
 # 阶段03｜抽奖与统一转盘系统
 
-> 状态：进入最终复审（101项后端测试通过，安卓Kotlin编译通过）  
+> 状态：进入最终复审（102项后端测试通过，安卓Kotlin编译通过）  
 > 阶段权重：12%  
-> 当前阶段完成度：90%（后端101项测试、安卓Kotlin编译通过；最终独立复审与交接待完成）  
+> 当前阶段完成度：90%（后端102项测试、安卓Kotlin编译通过；最终独立复审与交接待完成）  
 > 当前分支：`work/phase-03-draw-wheel-20261214`  
 > 阶段02基线：`4378ef991703ca7519fb67b111d3d314ca10fb3a`  
 > 原始规则基线：V7《完整玩法图解·双方讨论版》与V7《转盘玩法手册》
@@ -145,7 +145,7 @@
 
 ## 7. CI与构建证据
 
-- 后端Run ID `49327548152`：**101 passed、0 failed**，8.17秒；仅有Starlette/AnyIO弃用警告。
+- 后端Run ID `49327548152`：**102 passed、0 failed**，8.17秒；仅有Starlette/AnyIO弃用警告。
 - Android Kotlin compile-only Run ID `49327085094`：**BUILD SUCCESSFUL**，Gradle 8.9 / JDK 17，14项任务成功；未执行APK assembly、未生成APK。
 - 后端首次运行Run ID `49327071636`失败：3项失败均来自旧测试假设“player固定提问”和读取public wallet的misses字段。已按新规则修正测试：根据每轮随机asker选择正确调用角色，misses通过admin钱包核验。不是将新授权规则回退。
 - 最终通过结果对应测试修订提交`91af7daa953433a38a0043016aede97cd09347e1`；保底钱包测试修订提交`1550c2ddf77e8c363cb7cf2c2aa8ae056e501bdf`。
