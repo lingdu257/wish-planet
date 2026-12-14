@@ -274,3 +274,23 @@ def test_challenge_catalog_has_exact_four_level_counts(c):
     assert [len(group) for group in RULES['penalties']]==[12,14,10,4]
     assert sum(len(group) for group in RULES['penalties'])==40
     assert RULES['penalties'][0][7]=='游戏内观察员'
+
+
+def test_vault_discount_card_reduces_n_restore_kills_by_thirty_percent(c):
+    match(c,1,kills=10,rank=3)
+    offer(c,1,level=2)
+    ident=choose(c,1,choice='virtual_collection').json()['virtual_collection']
+    discount=buy(c,13,'vault-discount-buy').json()['card_id']
+    assert plan(c,2,vault_id=ident,card_id=discount).status_code==200
+    result=match(c,2,kills=5,rank=100).json()
+    assert result['game']['vault_goal']=={'level':'N','kills':5,'rank':100,'discounted':True}
+    assert result['game']['vault_restored'] is True
+    assert card(c,discount)['state']=='used'
+
+
+def test_vault_discount_card_returns_if_not_used_for_vault(c):
+    match(c,1,kills=20,rank=3)
+    discount=buy(c,13,'vault-discount-unused').json()['card_id']
+    assert plan(c,2,card_id=discount).status_code==200
+    match(c,2,kills=1,rank=3)
+    assert card(c,discount)['state']=='owned'
