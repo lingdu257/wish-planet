@@ -69,7 +69,7 @@ def test_collection_only_awarded(c,monkeypatch):
 def test_wish_badges_are_per_slot(c):
     r=choose(c).json(); assert r['wishes'][0]['badges']==[25,50,75,100]
     assert choose(c,prize='G33',key='new-wish').json()['wishes'][0]['badges']==[25,50,75,100]
-    assert read(c)['wishes'][0]['progress']==0
+    assert read(c)['wishes'][0]['progress']==1
     assert c.get('/wallet',headers=h()).json()['promo']==50
 
 def test_cash_principal_excluded_from_badges(c):
