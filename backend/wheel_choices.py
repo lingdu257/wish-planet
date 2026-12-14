@@ -36,9 +36,11 @@ def register(app,rules,auth,permit,tx,once,fail):
         if kind=='contract':
             return [{'value':str(i+1),'label':f"契约 {i+1} · 淘汰{v['kills']}人 · 前{v['rank']}"} for i,v in enumerate(rules['contracts'])]
         if kind=='card':
-            return [{'value':r['id'],'label':rules['cards'][r['code']-1]['name']}
+            catalog={i:card['name'] for i,card in enumerate(rules['cards'],1)}
+            catalog.update({i:card['name'] for i,card in enumerate(rules['rare_cards'],24) if card['availability']=='milestone_only'})
+            return [{'value':r['id'],'label':catalog[r['code']]}
                     for r in c.execute("SELECT id,code FROM game_cards WHERE state='owned' ORDER BY rowid")
-                    if 1<=r['code']<=len(rules['cards'])]
+                    if r['code'] in catalog]
         if kind=='vault':
             return [{'value':r['id'],'label':r['title']} for r in c.execute("SELECT id,title FROM game_vault WHERE state='open' ORDER BY rowid")]
         return [{'value':str(i),'label':name} for i,name in enumerate(name for group in rules['penalties'] for name in group)]
