@@ -21,7 +21,7 @@ def normalize(phone):
 
 def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 
-def register(app,tx,fail,now,auth,issue):
+def register(app,tx,fail,now,auth,issue,audit=None):
     class Profile(BaseModel):
         phone:str=Field(min_length=8,max_length=32)
         nickname:str=Field(min_length=1,max_length=24)
@@ -74,4 +74,5 @@ def register(app,tx,fail,now,auth,issue):
                 fail(409,'single existing ledger already bound; no reassignment')
             if c.execute("UPDATE account_profiles SET state='active' WHERE phone=? AND state='pending'",(p,)).rowcount!=1: fail(404,'account not found')
             c.execute("DELETE FROM auth_sessions WHERE role='player'")
+            if audit: audit(c,'account_activate',p,{'phone':p},{'state':'active'})
             return {'state':'active'}
