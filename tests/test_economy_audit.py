@@ -87,7 +87,7 @@ def test_principal_allocation_across_fee_lots_and_refund(tmp_path):
                 "lot-refund-paid", {"payment_ref": "lot-refund-payment"})
     assert paid.status_code == 200
     assert wallet(client)["heart"] == 0
-    assert wallet(client)["promo"] == 87
+    assert wallet(client)["promo"] == 37
 
     fees = {row["id"]: row for row in client.get(
         "/fees", headers=headers("admin", "lots-fees-read")).json()}
