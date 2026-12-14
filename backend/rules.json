@@ -1,5 +1,5 @@
 {
-  "version": "6.0-rc13",
+  "version": "6.0-rc14",
   "prizes": [
     {
       "id": "G01",
@@ -562,5 +562,37 @@
     "daily_max": 20,
     "ordinary_technical_errors": 0,
     "withdrawal_penalty": 0
+  },
+  "settlement_spin": {
+    "round_group": 5,
+    "truth_per_group": [
+      2,
+      3
+    ],
+    "truth_role_group": [
+      "admin",
+      "admin",
+      "admin",
+      "admin",
+      "admin",
+      "player",
+      "player"
+    ],
+    "points_weights": [
+      120,
+      100,
+      80,
+      60,
+      50,
+      35,
+      25,
+      15,
+      10,
+      5
+    ],
+    "daily_points_max": 30,
+    "weekly_points_max": 150,
+    "free": true,
+    "optional_truth": true
   }
 }
