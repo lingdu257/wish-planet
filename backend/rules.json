@@ -294,25 +294,25 @@
     {
       "name": "重生卡",
       "price": 8,
-      "effect": "特殊挑战重试一次",
+      "effect": "特殊奖励挑战失败后再试一次",
       "availability": "preview_only"
     },
     {
       "name": "特赦卡",
       "price": 5,
-      "effect": "取消一次娱乐挑战",
+      "effect": "取消已选挑战，获免费奖励任务机会",
       "availability": "preview_only"
     },
     {
       "name": "改命卡",
       "price": 2,
-      "effect": "更换一次未开始的挑战",
+      "effect": "更换额外奖励任务",
       "availability": "preview_only"
     },
     {
       "name": "偷天换日卡",
       "price": 5,
-      "effect": "扣分改为游戏挑战",
+      "effect": "普通任务升级为额外奖励任务",
       "availability": "preview_only"
     },
     {
@@ -337,13 +337,13 @@
       "name": "连胜守护卡",
       "price": 8,
       "effect": "一次失败不中断记录",
-      "availability": "preview_only"
+      "availability": "active"
     },
     {
       "name": "藏宝阁折扣卡",
       "price": 3,
-      "effect": "减免30%，最多10分且不低于原抵消分",
-      "availability": "preview_only"
+      "effect": "收藏恢复任务淘汰要求减少30%，向上取整",
+      "availability": "active"
     },
     {
       "name": "商城优惠卡",
@@ -353,8 +353,8 @@
     },
     {
       "name": "幸运宝箱卡",
-      "price": 5,
-      "effect": "额外任务8–15分",
+      "price": 0,
+      "effect": "免费掉落，随机获得8～15分额外任务",
       "availability": "preview_only"
     },
     {
@@ -366,7 +366,7 @@
     {
       "name": "老板保镖卡",
       "price": 5,
-      "effect": "下一局身份互换保护",
+      "effect": "下一局老板负责保护陪玩",
       "availability": "active"
     },
     {
@@ -415,7 +415,7 @@
       "跳伞命运",
       "后勤部长",
       "新闻主播",
-      "摄影师",
+      "游戏内观察员",
       "载具管理员",
       "趣味称呼",
       "禁用最爱",
