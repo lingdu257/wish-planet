@@ -154,7 +154,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
     @app.get('/game/cards')
     def cards(role=Depends(auth)):
         with tx() as c:
-            return {'catalog':[dict(card,code=i,purchasable=i in ACTIVE and i not in (15,23)) for i,card in enumerate(rules['cards'],1)],'inventory':[dict(r) for r in c.execute('SELECT game_cards.*, game_card_tasks.reward AS task_reward, game_card_tasks.kills AS task_kills, game_card_tasks.rank AS task_rank FROM game_cards LEFT JOIN game_card_tasks ON game_card_tasks.card_id=game_cards.id ORDER BY game_cards.rowid DESC')],'rest_free':True,'reward_tasks':[dict(row,goal=rules['contracts'][row['tier']-1]) for row in c.execute('SELECT * FROM game_reward_tasks ORDER BY rowid DESC LIMIT 200')]}
+            return {'catalog':[dict(card,code=i,purchasable=i in ACTIVE and i not in (15,23)) for i,card in enumerate(rules['cards'],1)],'inventory':[dict(r) for r in c.execute('SELECT game_cards.*, game_card_tasks.reward AS task_reward, game_card_tasks.kills AS task_kills, game_card_tasks.rank AS task_rank, EXISTS(SELECT 1 FROM game_task_changes WHERE target_id=game_cards.id) AS task_changed FROM game_cards LEFT JOIN game_card_tasks ON game_card_tasks.card_id=game_cards.id ORDER BY game_cards.rowid DESC')],'rest_free':True,'reward_tasks':[dict(row,goal=rules['contracts'][row['tier']-1]) for row in c.execute('SELECT * FROM game_reward_tasks ORDER BY rowid DESC LIMIT 200')]}
     @app.post('/game/cards/buy')
     def buy(body:Buy,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         permit(role,'player')
@@ -177,9 +177,20 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
             if code==7:
                 if not body.task_id or body.source_match or body.tier is None: fail(422,'choose an existing reward task and new tier')
                 task=get(c,"SELECT * FROM game_reward_tasks WHERE id=? AND state='ready' AND source_kind<>'retry'",(body.task_id,))
-                if not task or task['rerolled'] or task['tier']==body.tier: fail(409,'task unavailable or unchanged')
-                c.execute('UPDATE game_reward_tasks SET tier=?,rerolled=1 WHERE id=?',(body.tier,task['id']))
-                ident=task['id']; tier=body.tier
+                if get(c,'SELECT 1 FROM game_task_changes WHERE target_id=?',(body.task_id,)): fail(409,'task already changed')
+                if task:
+                    if task['rerolled'] or task['tier']==body.tier: fail(409,'task unavailable or unchanged')
+                    c.execute('UPDATE game_reward_tasks SET tier=?,rerolled=1 WHERE id=?',(body.tier,task['id']))
+                    ident=task['id']; tier=body.tier
+                    goal=rules['contracts'][tier-1]
+                else:
+                    lucky=get(c,"SELECT t.* FROM game_card_tasks t JOIN game_cards g ON g.id=t.card_id WHERE t.card_id=? AND g.code=15 AND g.state='owned'",(body.task_id,))
+                    if not lucky or body.tier not in (1,2,3): fail(409,'task unavailable')
+                    reward,kills,rank={1:(8,5,100),2:(11,8,100),3:(14,10,3)}[body.tier]
+                    if (lucky['kills'],lucky['rank'])==(kills,rank): fail(409,'task goal unchanged')
+                    c.execute('UPDATE game_card_tasks SET reward=?,kills=?,rank=? WHERE card_id=?',(reward,kills,rank,lucky['card_id']))
+                    ident=lucky['card_id']; tier=body.tier
+                    goal={'bonus':reward,'kills':kills,'rank':rank}
                 c.execute('INSERT INTO game_task_changes VALUES(?,?,?)',(ident,card['id'],now().isoformat()))
             else:
                 if not body.source_match or body.task_id or body.tier is not None: fail(422,'choose source match only')
@@ -196,8 +207,9 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                 ident=uuid4().hex
                 c.execute("INSERT INTO game_reward_tasks VALUES(?,?,?,?,?,'ready',NULL,0,?)",(ident,body.source_match,kind,card['id'],tier,now().isoformat()))
                 if code in (6,8): c.execute("UPDATE game_offers SET state=? WHERE match_id=?",('withdrawn' if code==6 else 'upgraded',body.source_match))
+                goal=rules['contracts'][tier-1]
             c.execute("UPDATE game_cards SET state='used',match_id=NULL WHERE id=? AND state='owned'",(card['id'],))
-            return {'task_id':ident,'tier':tier,'goal':rules['contracts'][tier-1],'state':'ready'}
+            return {'task_id':ident,'tier':tier,'goal':goal,'state':'ready'}
         return once(role,key,{'op':'reward_action',**body.model_dump(exclude_none=True)},f)
     @app.post('/game/reward-tasks/{ident}/release')
     def release_reward_task(ident:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
@@ -236,7 +248,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
             goal=VAULT_GOALS[v['level']] if body.vault_id else None
             if goal and body.card_id and card['code']==13: goal=((goal[0]*7+9)//10,goal[1])
             task=get(c,'SELECT reward,kills,rank FROM game_card_tasks WHERE card_id=?',(body.card_id,)) if body.card_id else None
-            return {'match_id':body.match_id,'state':'open','contract':rules['contracts'][body.tier-1] if body.tier else None,'failure_deduction':0,'vault_goal':goal,**({'card_task':dict(task)} if task else {}),**({'reward_task':dict(extra,goal=rules['contracts'][extra['tier']-1])} if body.reward_task_id else {})}
+            return {'match_id':body.match_id,'state':'open','contract':rules['contracts'][body.tier-1] if body.tier else None,'failure_deduction':0,'vault_goal':goal,**({'card_task':dict(task)} if task else {}),**({'reward_task':dict(extra,state='reserved',match_id=body.match_id,goal=rules['contracts'][extra['tier']-1])} if body.reward_task_id else {})}
         return once(role,key,{'op':'game_plan',**body.model_dump(exclude={'reward_task_id'}),**({'reward_task_id':body.reward_task_id} if body.reward_task_id else {})},f)
     @app.post('/game/plans/{match_id}/cancel')
     def cancel(match_id:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
