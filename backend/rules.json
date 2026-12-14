@@ -601,17 +601,19 @@
       "id": "R01",
       "name": "黄金赏金卡",
       "rarity": "SR",
-      "effect": "下一局额外奖励最多15分",
-      "availability": "preview_only",
-      "paid": false
+      "effect": "下一局每次有效淘汰额外1积分，最多15积分，受积分上限限制；无实际增益返还",
+      "availability": "milestone_only",
+      "paid": false,
+      "required_matches": 10
     },
     {
       "id": "R02",
       "name": "星光守护卡",
       "rarity": "SR",
       "effect": "保护一次连胜",
-      "availability": "preview_only",
-      "paid": false
+      "availability": "milestone_only",
+      "paid": false,
+      "required_matches": 20
     },
     {
       "id": "R03",
@@ -642,8 +644,9 @@
       "name": "心愿折扣券",
       "rarity": "SSR",
       "effect": "商城优惠20%，最多60分",
-      "availability": "preview_only",
-      "paid": false
+      "availability": "milestone_only",
+      "paid": false,
+      "required_matches": 50
     },
     {
       "id": "R07",
@@ -657,9 +660,10 @@
       "id": "R08",
       "name": "终极心愿券",
       "rarity": "UR",
-      "effect": "商城兑换减免100积分",
-      "availability": "preview_only",
-      "paid": false
+      "effect": "商城兑换最多减免100积分，不超过商品原价",
+      "availability": "milestone_only",
+      "paid": false,
+      "required_matches": 100
     }
   ]
 }
