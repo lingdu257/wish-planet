@@ -38,8 +38,10 @@ def test_match_honor_and_idempotency_events(c,monkeypatch):
     assert match(c,2,20,1).status_code==200
     day+=timedelta(days=1)
     assert match(c,3,20,1).status_code==200
+    day+=timedelta(days=1)
+    assert match(c,4,20,1).status_code==200
     rows=events(c,limit=100)
-    assert sum(x['event_type']=='match_settled' for x in rows)==3
+    assert sum(x['event_type']=='match_settled' for x in rows)==4
     assert sum(x['event_type']=='honor_level_up' for x in rows)==1
     honor=next(x for x in rows if x['event_type']=='honor_level_up')
     assert honor['payload']['level']==2 and honor['payload']['title']=='白银护卫'
@@ -91,9 +93,18 @@ def test_growth_timeline_is_read_only_cursor_paged_and_immutable(c):
     first=c.get('/growth/events',params={'limit':2},headers=h()).json()
     assert len(first['events'])==2 and first['next_cursor'] is not None
     second=c.get('/growth/events',params={'limit':2,'before':first['next_cursor']},headers=h()).json()
-    assert len(second['events'])==1
+    assert len(second['events'])==2
     assert c.get('/growth/events',params={'limit':101},headers=h()).status_code==422
     assert c.post('/growth/events',headers=h()).status_code==405
+
+
+def test_growth_event_rows_cannot_be_updated_or_deleted(tmp_path):
     import sqlite3
-    with sqlite3.connect(c.app.state.db_path if hasattr(c.app.state,'db_path') else ':memory:') as db:
-        pass
+    path=tmp_path/'immutable.db'
+    c=TestClient(create_app(path,'a'*40,'b'*40,100000))
+    assert match(c,1).status_code==200
+    with sqlite3.connect(path) as db:
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("UPDATE growth_events SET payload='{}' WHERE id=1")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("DELETE FROM growth_events WHERE id=1")
