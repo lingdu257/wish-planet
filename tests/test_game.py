@@ -194,11 +194,13 @@ def test_social_card_is_returned_unless_both_sides_confirm_completion(c):
     assert plan(c,2,card_id=first).status_code==200
     result=match(c,2,kills=1,rank=3,social_completed=False).json()
     assert result['game']['card_bonus']==0
+    assert result['game']['social_card']=={'code':16,'name':'女王令','effect':'下一局由陪玩担任战术指挥','completed':False}
     assert card(c,first)['state']=='owned'
 
     second=buy(c,17,'social-card-002').json()['card_id']
     assert plan(c,3,card_id=second).status_code==200
-    match(c,3,kills=1,rank=3,social_completed=True)
+    completed=match(c,3,kills=1,rank=3,social_completed=True).json()
+    assert completed['game']['social_card']=={'code':17,'name':'老板保镖卡','effect':'下一局老板负责保护陪玩','completed':True}
     assert card(c,second)['state']=='used'
 
 
