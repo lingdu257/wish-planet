@@ -2,14 +2,13 @@ package top.jianpushibie.wishplanet
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
@@ -88,62 +87,125 @@ internal fun DrawEditor(prizes: List<JSONObject>, wallet: JSONObject, enabled: B
 }
 
 @Composable
-internal fun MatchEditor(enabled: Boolean, propose: (String, JSONObject, String) -> Unit) {
-    var id by remember { mutableStateOf("") }
-    var kills by remember { mutableStateOf("0") }
-    var rank by remember { mutableStateOf("1") }
-    var rescues by remember { mutableStateOf("0") }
-    var revenge by remember { mutableStateOf("0") }
-    var grenades by remember { mutableStateOf("0") }
-    var squads by remember { mutableStateOf("0") }
-    var task by remember { mutableStateOf("0") }
-    var bossAlive by remember { mutableStateOf(false) }
-    var bossZero by remember { mutableStateOf(false) }
-    var teamwork by remember { mutableStateOf(false) }
-    var social by remember { mutableStateOf(false) }
-    val k = kills.toIntOrNull()
-    val r = rank.toIntOrNull()
-    val rs = rescues.toIntOrNull()
-    val rv = revenge.toIntOrNull()
-    val g = grenades.toIntOrNull()
-    val sq = squads.toIntOrNull()
-    val t = task.toIntOrNull()
-    val matchId = id.trim()
-    val valid = matchId.length in 8..128 && k != null && k in 0..100 &&
-        r != null && r in 1..100 && rs != null && rs in 0..2 && rv != null && rv in 0..2 &&
-        g != null && g in 0..100 && sq != null && sq in 0..25 && g+4*sq <= k &&
-        t != null && (t == 0 || t in 2..5)
+internal fun MatchEditor(plans: JSONArray, enabled: Boolean, propose: (String, JSONObject, String) -> Unit) {
+    val activeId = (0 until plans.length()).mapNotNull { plans.optJSONObject(it) }
+        .firstOrNull { it.optString("state") == "open" }?.optString("match_id")?.takeIf { it.isNotBlank() }
+    var id by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    var kills by rememberSaveable { mutableStateOf<Int?>(null) }
+    var rank by rememberSaveable { mutableStateOf<Int?>(null) }
+    var rescues by rememberSaveable { mutableIntStateOf(0) }
+    var revenge by rememberSaveable { mutableIntStateOf(0) }
+    var grenades by rememberSaveable { mutableIntStateOf(0) }
+    var squads by rememberSaveable { mutableIntStateOf(0) }
+    var task by rememberSaveable { mutableIntStateOf(0) }
+    var bossAlive by rememberSaveable { mutableStateOf(false) }
+    var bossZero by rememberSaveable { mutableStateOf(false) }
+    var teamwork by rememberSaveable { mutableStateOf(false) }
+    var social by rememberSaveable { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    var newRound by remember { mutableStateOf(false) }
+
+    fun resetFields() {
+        kills=null; rank=null; rescues=0; revenge=0; grenades=0; squads=0; task=0
+        bossAlive=false; bossZero=false; teamwork=false; social=false; advanced=false
+    }
+    // Use the server's agreed plan ID. After settlement keep the ID, rather
+    // than silently issuing a fresh ID for a potentially identical match.
+    LaunchedEffect(activeId) {
+        if (activeId != null && id != activeId) {
+            id=activeId
+            resetFields()
+        }
+    }
+    val matchId=activeId ?: id
+    val k=kills
+    val r=rank
+    val valid=k!=null && r!=null && k in 0..100 && r in 1..100 &&
+        grenades+4*squads<=k && (!bossZero || bossAlive)
     Panel {
-        Text("管理员手动战绩", fontWeight = FontWeight.Bold)
-        Text("请填写真实对局信息。每局唯一编号，最终积分由服务器计算。重复使用已结算的编号会被拒绝。")
-        OutlinedTextField(id, { id = it.take(128) }, label = { Text("对局编号（至少8字符）") },
-            singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth())
-        MatchNumber("有效淘汰",kills,{ kills=it },enabled)
-        MatchNumber("排名",rank,{ rank=it },enabled)
-        MatchNumber("有效救援（0～2）",rescues,{ rescues=it },enabled)
-        MatchNumber("有效复仇（0～2）",revenge,{ revenge=it },enabled)
-        MatchNumber("手雷淘汰（不与灭队重叠）",grenades,{ grenades=it },enabled)
-        MatchNumber("独立满编队淘汰数",squads,{ squads=it },enabled)
-        MatchNumber("指定任务积分（0或2～5）",task,{ task=it },enabled)
-        MatchFlag("老板存活",bossAlive,enabled) { bossAlive = it; if (!it) bossZero=false }
-        MatchFlag("老板零淘汰",bossZero,enabled && bossAlive) { bossZero=it }
-        MatchFlag("本局最佳配合",teamwork,enabled) { teamwork=it }
-        MatchFlag("双方同意的互动任务已完成",social,enabled) { social=it }
-        Button(enabled = enabled && valid, onClick = {
+        Text("快速录入战绩", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
+        Text(if(activeId!=null) "已自动关联下一局计划与道具" else "普通对局 · 编号自动生成")
+        Text("编号："+matchId.takeLast(12),style=MaterialTheme.typography.bodySmall)
+        Text("只需选择淘汰数与实际排名；额外奖励按需要展开。无需截图。")
+        MatchChoice("有效淘汰",kills,0..100,enabled) { n ->
+            kills=n
+            if (grenades+4*squads>n) { grenades=0; squads=0 }
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf(0,5,10,15,20).forEach { n ->
+                FilterChip(selected=kills==n,onClick={
+                    kills=n
+                    if(grenades+4*squads>n){grenades=0;squads=0}
+                },label={Text(n.toString())},enabled=enabled)
+            }
+        }
+        MatchChoice("实际排名",rank,1..100,enabled){rank=it}
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf(1,2,3,5,10).forEach { n ->
+                FilterChip(selected=rank==n,onClick={rank=n},
+                    label={Text(if(n==1) "吃鸡" else "第$n")},enabled=enabled)
+            }
+        }
+        TextButton(enabled=enabled,onClick={advanced=!advanced}) {
+            Text(if(advanced) "收起额外奖励" else "展开额外奖励（可选）")
+        }
+        if(advanced) {
+            MatchChoice("有效救援",rescues,0..2,enabled){rescues=it}
+            MatchChoice("有效复仇",revenge,0..2,enabled){revenge=it}
+            MatchChoice("手雷淘汰（不与灭队重叠）",grenades,0..((kills ?: 0)-4*squads).coerceAtLeast(0),enabled && kills!=null){grenades=it}
+            MatchChoice("满编队淘汰",squads,0..(((kills ?: 0)-grenades).coerceAtLeast(0)/4),enabled && kills!=null){squads=it}
+            MatchChoice("指定任务积分",task,listOf(0,2,3,4,5),enabled){task=it}
+            MatchFlag("老板存活",bossAlive,enabled){bossAlive=it;if(!it)bossZero=false}
+            MatchFlag("老板零淘汰",bossZero,enabled&&bossAlive){bossZero=it}
+            MatchFlag("本局最佳配合",teamwork,enabled){teamwork=it}
+            MatchFlag("双方同意的互动任务已完成",social,enabled){social=it}
+        }
+        val extras = listOf(
+            rescues.takeIf{it>0}?.let{"救援 $it"},
+            revenge.takeIf{it>0}?.let{"复仇 $it"},
+            grenades.takeIf{it>0}?.let{"手雷 $it"},
+            squads.takeIf{it>0}?.let{"灭队 $it"},
+            task.takeIf{it>0}?.let{"任务 $it 分"},
+            "老板存活".takeIf{bossAlive},"老板零淘汰".takeIf{bossZero},
+            "最佳配合".takeIf{teamwork},"互动完成".takeIf{social}
+        ).filterNotNull().joinToString("、").ifBlank{"无"}
+        Text("额外奖励：$extras",style=MaterialTheme.typography.bodySmall)
+        Button(enabled=enabled&&valid,onClick={
             val body=JSONObject().put("match_id",matchId).put("kills",k!!).put("rank",r!!)
-                .put("rescues",rs!!).put("revenge",rv!!).put("grenades",g!!).put("squad_wipes",sq!!)
-                .put("task",t!!).put("boss_alive",bossAlive).put("boss_zero",bossZero)
+                .put("rescues",rescues).put("revenge",revenge).put("grenades",grenades).put("squad_wipes",squads)
+                .put("task",task).put("boss_alive",bossAlive).put("boss_zero",bossZero)
                 .put("teamwork",teamwork).put("social_completed",social)
-            propose("/admin/matches",body,"结算对局 $matchId：淘汰 $k，排名 $r。积分以服务器计算为准。")
-        }, modifier = Modifier.fillMaxWidth()) { Text("确认战绩结算") }
+            propose("/admin/matches",body,"确认真实战绩：淘汰 $k，排名第 $r。额外奖励：$extras。最终积分由服务器计算。")
+        },modifier=Modifier.fillMaxWidth()){Text("确认战绩结算")}
+        OutlinedButton(enabled=enabled&&activeId==null,onClick={newRound=true},modifier=Modifier.fillMaxWidth()){
+            Text("开始录入新一局")
+        }
+        Text("同一局重试沿用原编号；已结算后才开始下一局。",style=MaterialTheme.typography.bodySmall)
+    }
+    if(newRound) {
+        AlertDialog(onDismissRequest={newRound=false},title={Text("新的一局")},
+            text={Text("确认上一局已结算或不再录入？这会清空表单并生成新编号。不要将同一局再次作为新局提交。")},
+            confirmButton={TextButton(enabled=enabled&&activeId==null,onClick={
+                id=java.util.UUID.randomUUID().toString();resetFields();newRound=false
+            }){Text("新一局")}},
+            dismissButton={TextButton(onClick={newRound=false}){Text("取消")}})
     }
 }
 
 @Composable
-private fun MatchNumber(label: String, value: String, change: (String) -> Unit, enabled: Boolean) {
-    OutlinedTextField(value, { change(it.filter(Char::isDigit).take(3)) },
-        label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        enabled = enabled, singleLine = true, modifier = Modifier.fillMaxWidth())
+private fun MatchChoice(label:String,value:Int?,values:Iterable<Int>,enabled:Boolean,change:(Int)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick={expanded=true},enabled=enabled,modifier=Modifier.fillMaxWidth()){
+            Text(label+"  ·  "+(value?.toString()?:"请选择")+"  ▾")
+        }
+        DropdownMenu(expanded=expanded&&enabled,onDismissRequest={expanded=false},
+            modifier=Modifier.heightIn(max=320.dp)) {
+            values.forEach { n ->
+                DropdownMenuItem(text={Text(n.toString())},onClick={change(n);expanded=false})
+            }
+        }
+    }
 }
 
 @Composable
