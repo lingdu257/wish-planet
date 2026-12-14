@@ -103,6 +103,7 @@ internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
     val asker=row.optString("asker")
     val question=row.optInt("question",-1)
     val suggestion=row.optInt("suggestion",-1)
+    val assignedAsker=(asker=="admin"&&admin)||(asker=="player"&&!admin)
     Panel {
         if(kind=="points") {
             Text("幸运积分 +"+row.optInt("points"),fontWeight=FontWeight.Bold,
@@ -119,7 +120,7 @@ internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
                     Text(if(row.optString("mode")=="designated") "管理员指定" else "随机选题")
                     Text(truthQuestions[question],style=MaterialTheme.typography.titleMedium)
                 }
-                if(!admin){
+                if(assignedAsker){
                     Button(enabled=enabled,onClick={
                         propose("/spin/$id/topic",JSONObject().put("designated",false).put("replace",question>=0),"开启真心话选题转盘")
                     },modifier=Modifier.fillMaxWidth()){Text(if(question<0)"开启第二轮转盘" else "换题")}
@@ -129,7 +130,7 @@ internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
                             propose("/spin/$id/topic",JSONObject().put("designated",true),"接受指定题目："+truthQuestions[suggestion])
                         }){Text("接受指定题目")}
                     }
-                } else if(question<0) Text("等待陪玩开启第二轮转盘")
+                } else if(question<0) Text("等待"+(if(asker=="admin")"老板" else "陪玩")+"开启第二轮转盘")
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Button(enabled=enabled,onClick={
                         propose("/spin/$id/finish",JSONObject().put("completed",true),"结束双方自愿的真心话交流。")
