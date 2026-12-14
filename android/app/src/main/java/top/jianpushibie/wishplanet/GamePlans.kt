@@ -125,8 +125,17 @@ internal fun RewardTaskPanel(admin:Boolean,cards:JSONObject,plans:JSONArray,offe
     val code=chosen?.optInt("code")?:0
     val sources=if(code==5)failed else accepted
     val sourceRow=sources.firstOrNull{it.optString("match_id")==source}
+    val changeTargets=buildList<Pair<JSONObject,Boolean>>{
+        if(active!=null&&active.optString("state")=="ready"&&active.optString("source_kind")!="retry"&&active.optInt("rerolled")==0)add(active to false)
+        cards.optJSONArray("inventory").rows().filter{it.optInt("code")==15&&it.optString("state")=="owned"&&it.optInt("task_changed")==0&&it.optInt("task_reward")>0}.forEach{add(it to true)}
+    }
+    val target=changeTargets.firstOrNull{it.first.optString("id")==source}?:changeTargets.firstOrNull()
+    val lucky=target?.second==true
+    val currentTier=if(lucky)when(target?.first?.optInt("task_kills")){5->1;8->2;10->3;else->0} else target?.first?.optInt("tier")?:0
+    val changeOptions=(if(lucky)1..3 else 1..4).filter{it!=currentTier}
     val goalTier=when(code){5->sourceRow?.optInt("tier")?:0;6->1;7->tier;8->sourceRow?.optInt("level")?:0;else->0}
-    val goal=contracts.getOrNull(goalTier-1)
+    val luckyGoals=listOf(JSONObject().put("kills",5).put("rank",100).put("bonus",8),JSONObject().put("kills",8).put("rank",100).put("bonus",11),JSONObject().put("kills",10).put("rank",3).put("bonus",14))
+    val goal=if(code==7&&lucky)luckyGoals.getOrNull(goalTier-1) else contracts.getOrNull(goalTier-1)
     Panel {
         Text("额外奖励任务",fontWeight=FontWeight.Bold)
         Text("使用道具获得额外任务机会；失败不扣分，普通退出无需道具。")
@@ -158,19 +167,25 @@ internal fun RewardTaskPanel(admin:Boolean,cards:JSONObject,plans:JSONArray,offe
                     }
                 }
             }
-            if(code==7&&active?.optString("state")=="ready"&&active.optString("source_kind")!="retry"&&active.optInt("rerolled")==0){
+            if(code==7&&target!=null){
+                Box{
+                    OutlinedButton(enabled=enabled,onClick={sourcesOpen=true}){Text((if(lucky)"幸运宝箱任务" else "额外奖励任务")+" · "+target.first.optString("id").take(8))}
+                    DropdownMenu(expanded=sourcesOpen,onDismissRequest={sourcesOpen=false}){
+                        changeTargets.forEach{v->DropdownMenuItem(text={Text((if(v.second)"幸运宝箱任务" else "额外奖励任务")+" · "+v.first.optString("id").take(8))},onClick={source=v.first.optString("id");tier=0;sourcesOpen=false})}
+                    }
+                }
                 Box{
                     OutlinedButton(enabled=enabled,onClick={tiersOpen=true}){Text(if(tier==0)"选择新任务等级" else "等级 $tier")}
                     DropdownMenu(expanded=tiersOpen,onDismissRequest={tiersOpen=false}){
-                        (1..4).filter{it!=active.optInt("tier")}.forEach{v->DropdownMenuItem(text={Text("等级 $v · "+contracts.getOrNull(v-1)?.optInt("bonus")+" 分")},onClick={tier=v;tiersOpen=false})}
+                        changeOptions.forEach{v->DropdownMenuItem(text={Text("等级 $v · "+(if(lucky)luckyGoals else contracts).getOrNull(v-1)?.optInt("bonus")+" 分")},onClick={tier=v;tiersOpen=false})}
                     }
                 }
             }
             if(goal!=null)Text("目标：淘汰 "+goal.optInt("kills")+" · 排名≤"+goal.optInt("rank")+" · 最多 "+goal.optInt("bonus")+" 分")
-            val valid=if(code==7)active?.optString("state")=="ready"&&active.optString("source_kind")!="retry"&&active.optInt("rerolled")==0&&tier in 1..4&&tier!=active.optInt("tier") else code in listOf(5,6,8)&&active==null&&sourceRow!=null
+            val valid=if(code==7)target!=null&&tier in changeOptions else code in listOf(5,6,8)&&active==null&&sourceRow!=null
             Button(enabled=enabled&&valid&&goal!=null,onClick={
                 val body=JSONObject().put("card_id",selection)
-                if(code==7)body.put("task_id",active?.optString("id")).put("tier",tier) else body.put("source_match",source)
+                if(code==7)body.put("task_id",target?.first?.optString("id")).put("tier",tier) else body.put("source_match",source)
                 propose("/game/reward-actions",body,"确认使用任务道具，生成或更换已明确展示的奖励任务。道具在机会生效时消耗。")
             }){Text("确认使用道具")}
         }
