@@ -214,7 +214,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
             code=choices[randbelow(len(choices))]
             ident=issue(c,code,'rare_chest')
             if not ident: fail(409,'inventory unavailable')
-            return {'card_id':ident,'code':code,'name':rules['cards'][code-1]['name']}
+            return {'card_id':ident,'code':code,'name':rules['cards'][code-1]['name'],'options':[{'code':v,'label':rules['cards'][v-1]['name']} for v in choices]}
         return once(role,key,{'op':'rare_open',**body.model_dump()},f)
     @app.post('/game/cards/buy')
     def buy(body:Buy,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
