@@ -1,4 +1,4 @@
-"""Wish Planet RC3: single-pair local core. No media collection endpoints."""
+"""Wish Planet RC4: single-pair local core. No media collection endpoints."""
 import hashlib, hmac, json, os, secrets, sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 from fastapi import FastAPI, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from . import fees
+from . import fees, game
 
 RULES=json.loads(Path(__file__).with_name('rules.json').read_text())
 PRIZES={p['id']:p for p in RULES['prizes']}
@@ -22,7 +22,7 @@ def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 def create_app(db_path, admin_token, player_token, initial_budget=0):
     if min(len(admin_token),len(player_token))<32 or hmac.compare_digest(admin_token,player_token):
         raise ValueError('distinct tokens of at least 32 characters required')
-    app=FastAPI(title='Wish Planet RC3',version='0.3.0',docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title='Wish Planet RC4',version='0.4.0',docs_url=None,redoc_url=None,openapi_url=None)
     @contextmanager
     def tx():
         c=sqlite3.connect(db_path,timeout=10,isolation_level=None)
@@ -45,6 +45,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
     CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,prize TEXT,points INTEGER,source TEXT,state TEXT,draw_id TEXT UNIQUE REFERENCES draws(id),created TEXT);
     ''')
     c.executescript(fees.SCHEMA)
+    c.executescript(game.SCHEMA)
     created=c.execute('INSERT OR IGNORE INTO wallet VALUES(1,0,50,0,?,0)',(initial_budget,)).rowcount
     if created:
         d,w=periods(); c.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?)',(uuid4().hex,d,w,'welcome',0,50,0,RULES['version'],'initial-welcome'))
@@ -104,9 +105,13 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
         revenge:int=Field(default=0,ge=0,le=2)
         task:int=Field(default=0,ge=0,le=5)
         teamwork:bool=False
+        grenades:int=Field(default=0,ge=0,le=100)
+        squad_wipes:int=Field(default=0,ge=0,le=25)
+        social_completed:bool=False
         @model_validator(mode='after')
         def valid(self):
             if self.boss_zero and not self.boss_alive: raise ValueError('boss_zero requires boss_alive')
+            if self.grenades+4*self.squad_wipes>self.kills: raise ValueError('overlapping or impossible kill bonuses')
             if self.task==1: raise ValueError('task is 0 or 2–5')
             return self
     class Choice(BaseModel):
@@ -121,8 +126,9 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
     class Resolution(BaseModel): accept:bool
     class Funding(BaseModel): points:int=Field(gt=0,le=1000000)
     allocate_principal=fees.register(app,auth,permit,tx,once,wallet,public_wallet,change,fail,periods,now)
+    game_match=game.register(app,RULES,auth,permit,tx,once,wallet,public_wallet,change,fail,periods,now,cap)
     @app.get('/health')
-    def health(): return {'status':'ok','version':'0.3.0'}
+    def health(): return {'status':'ok','version':'0.4.0'}
     @app.get('/rules')
     def rules(role=Depends(auth)): return RULES
     @app.get('/wallet')
@@ -146,10 +152,13 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
             rank=5 if r==1 else 3 if r<=3 else 2 if r<=5 else 1 if r<=10 else 0
             milestone=6 if k>=20 else 4 if k>=15 else 2 if k>=10 else 0
             score=k+rank+milestone+2*int(r==1 and body.boss_alive)+2*int(r==1 and body.boss_alive and body.boss_zero)+2*(body.rescues+body.revenge)+body.task+2*int(body.teamwork)
+            score+=body.grenades+3*body.squad_wipes
+            bonus,details=game_match(c,body,score)
+            score+=bonus
             gain=cap(c,score,True)
             c.execute('INSERT INTO matches VALUES(?,?,?,?,?)',(body.match_id,d,w,gain,body.model_dump_json()))
             change(c,'match',body.match_id,battle=gain)
-            return {'earned':gain,'raw':score,'wallet':public_wallet(c)}
+            return {'earned':gain,'raw':score,'wallet':public_wallet(c),'game':details}
         return once(role,key,{'op':'match',**body.model_dump()},f)
     @app.post('/shop/exchange')
     def exchange(body:Prize,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
