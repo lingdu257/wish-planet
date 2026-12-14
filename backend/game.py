@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS game_vault(id TEXT PRIMARY KEY, source_match TEXT UNI
 SHIELDS = {1:5, 2:10, 3:15, 4:25}
 BOOSTS = {9:1, 10:2, 11:0}
 SOCIAL = {16,17,18,19,20,21,22}
-ACTIVE = set(SHIELDS) | set(BOOSTS) | SOCIAL | {23}
+STREAK_GUARD = {12}
+ACTIVE = set(SHIELDS) | set(BOOSTS) | STREAK_GUARD | SOCIAL | {23}
 PENALTIES = {1:2,2:5,3:10,4:15}
 VAULT_LEVEL = {2:'N',3:'R',4:'SR'}
 VAULT_GOALS = {'N':(6,100),'R':(8,5),'SR':(10,3)}
@@ -48,12 +49,16 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
         if pending and pending['match_id']!=body.match_id: fail(409,'resolve the open match plan first')
         expire_old(c,body.match_id)
         plan=get(c,"SELECT * FROM game_plans WHERE match_id=? AND state='open'",(body.match_id,))
+        planned_card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='reserved'",(plan['card_id'],)) if plan and plan['card_id'] else None
         bonus=0; result={'contract_bonus':0,'card_bonus':0,'streak_bonus':0,'drops':[]}
         streak=get(c,'SELECT streak FROM game_progress WHERE id=1')[0]
-        next_streak=min(10,streak+1) if body.rank==1 else 0
+        guard_used=bool(planned_card and planned_card['code'] in STREAK_GUARD and body.rank!=1 and streak>0)
+        next_streak=streak if guard_used else (min(10,streak+1) if body.rank==1 else 0)
         streak_bonus=rules['streak'][next_streak]-rules['streak'][streak] if body.rank==1 else 0
         c.execute('UPDATE game_progress SET streak=? WHERE id=1',(next_streak,))
-        result['streak_bonus']=streak_bonus; bonus+=streak_bonus
+        result['streak_bonus']=streak_bonus
+        if planned_card and planned_card['code'] in STREAK_GUARD: result['streak_guard_used']=guard_used
+        bonus+=streak_bonus
         if plan:
             if plan['tier']:
                 contract=rules['contracts'][plan['tier']-1]
@@ -68,10 +73,12 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                     restored=body.kills>=k and body.rank<=r
                     if restored: c.execute("UPDATE game_vault SET state='restored' WHERE id=?",(v['id'],))
                     result['vault_restored']=restored
-            card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='reserved'",(plan['card_id'],)) if plan['card_id'] else None
+            card=planned_card
             if card:
                 code=card['code']
-                if code in BOOSTS:
+                if code in STREAK_GUARD:
+                    release(c,card['id'],consume=guard_used)
+                elif code in BOOSTS:
                     b=min(body.kills*BOOSTS[code],10*BOOSTS[code]) if code!=11 else (8 if body.rank==1 else 0)
                     benefit=cap(c,base+bonus+b,True)-cap(c,base+bonus,True)
                     result['card_bonus']=benefit
