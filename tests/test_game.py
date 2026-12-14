@@ -30,7 +30,7 @@ def test_streak_and_free_cards(c):
 def test_buy_limits_and_balance(c):
     assert buy(c,9).status_code==409
     match(c,kills=20,rank=1)
-    assert buy(c,5).status_code==409
+    assert buy(c,5).status_code==200
     assert buy(c,23).status_code==409
     assert buy(c,9,'buy-boost-1').status_code==200
     assert buy(c,10,'buy-boost-2').status_code==200
@@ -304,3 +304,98 @@ def test_ssr_discount_requires_win_and_nine_eliminations(c):
     assert result['game']['vault_restored'] is True
     assert result['game']['vault_discount_used'] is True
     assert card(c,ident)['state']=='used'
+
+
+def reward_action(c,ident,key,**body):
+    return post(c,'/game/reward-actions',key=key,data={'card_id':ident,**body})
+
+
+def reward_task(c,ident):
+    return next(x for x in get(c,'/game/cards')['reward_tasks'] if x['id']==ident)
+
+
+def test_rebirth_retries_original_failed_contract_once(c):
+    assert match(c,1,kills=12).status_code==200
+    ident=buy(c,5,'rebirth-purchase').json()['card_id']
+    second=buy(c,5,'rebirth-purchase-2').json()['card_id']
+    assert plan(c,2,tier=3).status_code==200
+    assert match(c,2,kills=0,rank=100).json()['game']['contract_success'] is False
+    before=get(c,'/wallet')
+    assert plan(c,3,card_id=ident).status_code==409
+    assert reward_action(c,ident,'rebirth-invalid',source_match='match-id-0001').status_code==409
+    body={'source_match':'match-id-0002'}
+    assert post(c,'/game/reward-actions','admin','rebirth-admin',{'card_id':ident,**body}).status_code==403
+    out=reward_action(c,ident,'rebirth-use',**body)
+    assert out.status_code==200
+    data=out.json();tid=data['task_id']
+    assert data['tier']==3 and card(c,ident)['state']=='used'
+    assert reward_action(c,ident,'rebirth-use',**body).json()==data
+    assert reward_action(c,second,'rebirth-duplicate',**body).status_code==409
+    assert plan(c,4,reward_task_id=tid,tier=1).status_code==422
+    assert plan(c,5,reward_task_id=tid).status_code==200
+    assert reward_task(c,tid)['state']=='reserved'
+    assert post(c,f'/game/reward-tasks/{tid}/release',key='rebirth-release-early').status_code==409
+    assert post(c,'/game/plans/match-id-0005/cancel',key='rebirth-cancel').status_code==200
+    assert reward_task(c,tid)['state']=='ready'
+    assert get(c,'/wallet')==before
+    assert plan(c,6,reward_task_id=tid).status_code==200
+    final=match(c,6,kills=8,rank=100).json()
+    assert final['game']['reward_task']['success'] is True
+    assert final['game']['reward_task']['bonus']==10
+    assert final['earned']==18 and reward_task(c,tid)['state']=='completed'
+    assert reward_action(c,second,'rebirth-duplicate-final',**body).status_code==409
+    assert card(c,second)['state']=='owned'
+
+
+def test_amnesty_and_task_change_preserve_free_exit(c):
+    match(c,1,kills=12);offer(c,1)
+    amnesty=buy(c,6,'amnesty-purchase').json()['card_id']
+    change=buy(c,7,'change-purchase').json()['card_id']
+    other=buy(c,7,'change-purchase-2').json()['card_id']
+    assert reward_action(c,amnesty,'amnesty-before-choice',source_match='match-id-0001').status_code==409
+    assert choose(c,1,'entertainment').status_code==200
+    before=get(c,'/wallet')
+    tid=reward_action(c,amnesty,'amnesty-use',source_match='match-id-0001').json()['task_id']
+    assert get(c,'/game/offers')[0]['state']=='withdrawn'
+    assert reward_task(c,tid)['tier']==1
+    assert reward_action(c,change,'change-same',task_id=tid,tier=1).status_code==409
+    assert card(c,change)['state']=='owned'
+    assert reward_action(c,change,'change-new',task_id=tid,tier=3).status_code==200
+    assert reward_task(c,tid)['tier']==3 and card(c,change)['state']=='used'
+    assert reward_action(c,other,'change-again',task_id=tid,tier=2).status_code==409
+    assert post(c,f'/game/reward-tasks/{tid}/release',key='amnesty-release').status_code==200
+    assert reward_task(c,tid)['state']=='released' and get(c,'/wallet')==before
+    assert card(c,other)['state']=='owned'
+    match(c,2,kills=0,rank=100);offer(c,2)
+    assert choose(c,2,'entertainment').status_code==200
+    before=get(c,'/wallet')
+    assert post(c,'/game/offers/match-id-0002/finish',key='free-exit',data={'completed':False}).status_code==200
+    assert get(c,'/wallet')==before
+
+
+def test_upgrade_reward_task_is_optional_and_capped(c):
+    match(c,1,kills=12);offer(c,1,4,36)
+    ident=buy(c,8,'upgrade-buy').json()['card_id']
+    assert choose(c,1,'entertainment').status_code==200
+    tid=reward_action(c,ident,'upgrade-use',source_match='match-id-0001').json()['task_id']
+    assert get(c,'/game/offers')[0]['state']=='upgraded'
+    assert reward_task(c,tid)['tier']==4
+    assert plan(c,2,reward_task_id=tid).status_code==200
+    result=match(c,2,kills=10,rank=3).json()
+    assert result['game']['reward_task']['success'] is True
+    assert result['game']['reward_task']['bonus']==15
+    assert result['earned']==30
+    assert reward_task(c,tid)['state']=='completed'
+
+
+def test_reward_task_failure_no_deduction_or_duplicate(c):
+    match(c,1,kills=12);offer(c,1,2,12)
+    ident=buy(c,8,'failed-upgrade-buy').json()['card_id']
+    choose(c,1,'entertainment')
+    tid=reward_action(c,ident,'failed-upgrade-use',source_match='match-id-0001').json()['task_id']
+    assert plan(c,2,reward_task_id=tid).status_code==200
+    before=get(c,'/wallet')
+    result=match(c,2,kills=0,rank=100).json()
+    assert result['game']['reward_task']['success'] is False and result['earned']==0
+    assert reward_task(c,tid)['state']=='failed' and get(c,'/wallet')==before
+    assert plan(c,3,reward_task_id=tid).status_code==409
