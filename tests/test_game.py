@@ -689,3 +689,22 @@ def test_challenge_decline_and_withdraw_never_change_points(c):
     assert get(c,'/wallet')==before
     assert post(c,'/game/offers/match-id-0002/finish',key='challenge-finish-twice',
         data={'completed':True}).status_code==409
+
+
+def test_ten_and_fifteen_kill_milestones_are_independent_weekly_drops(c):
+    result=match(c,1,kills=15,rank=10).json()
+    events={d['event'] for d in result['game']['drops']}
+    assert {'first_match','kills_10','kills_15'} <= events
+    assert len(result['game']['drops'])==3
+
+
+def test_basic_free_drops_have_five_per_week_cap_and_no_event_replay(c):
+    first=match(c,1,kills=20,rank=1).json()
+    assert {d['event'] for d in first['game']['drops']}=={'first_match','kills_10','kills_15','kills_20'}
+    second=match(c,2,kills=10,rank=1).json()
+    assert second['game']['drops']==[]
+    third=match(c,3,kills=10,rank=1).json()
+    assert [d['event'] for d in third['game']['drops']]==['streak_3']
+    fourth=match(c,4,kills=20,rank=1).json()
+    assert fourth['game']['drops']==[]
+    assert len(get(c,'/game/cards')['inventory'])==5
