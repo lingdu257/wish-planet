@@ -10,6 +10,9 @@ CREATE TABLE IF NOT EXISTS game_cards(id TEXT PRIMARY KEY, code INTEGER NOT NULL
 CREATE TABLE IF NOT EXISTS game_plans(match_id TEXT PRIMARY KEY, tier INTEGER NOT NULL, card_id TEXT REFERENCES game_cards(id), vault_id TEXT, state TEXT NOT NULL, result TEXT, created TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS game_one_open_plan ON game_plans(state) WHERE state='open';
 CREATE TABLE IF NOT EXISTS game_card_tasks(card_id TEXT PRIMARY KEY REFERENCES game_cards(id), reward INTEGER NOT NULL CHECK(reward BETWEEN 8 AND 15), kills INTEGER NOT NULL, rank INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS game_reward_tasks(id TEXT PRIMARY KEY, source_match TEXT NOT NULL, source_kind TEXT NOT NULL, source_card TEXT NOT NULL UNIQUE REFERENCES game_cards(id), tier INTEGER NOT NULL CHECK(tier BETWEEN 1 AND 6), state TEXT NOT NULL, match_id TEXT UNIQUE, rerolled INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL, UNIQUE(source_match,source_kind));
+CREATE UNIQUE INDEX IF NOT EXISTS game_one_pending_reward_task ON game_reward_tasks((1)) WHERE state IN ('ready','reserved');
+CREATE TABLE IF NOT EXISTS game_task_changes(target_id TEXT PRIMARY KEY, card_id TEXT NOT NULL UNIQUE, created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS game_drops(week TEXT, event TEXT, card_id TEXT REFERENCES game_cards(id), PRIMARY KEY(week,event));
 CREATE TABLE IF NOT EXISTS game_progress(id INTEGER PRIMARY KEY CHECK(id=1), streak INTEGER NOT NULL DEFAULT 0);
 INSERT OR IGNORE INTO game_progress(id,streak) VALUES(1,0);
@@ -20,7 +23,7 @@ CREATE TABLE IF NOT EXISTS game_vault(id TEXT PRIMARY KEY, source_match TEXT UNI
 SHIELDS = {1:5, 2:10, 3:15, 4:25}
 BOOSTS = {9:1, 10:2, 11:0}
 SOCIAL = {16,17,18,19,20,21,22}
-ACTIVE = set(SHIELDS) | set(BOOSTS) | SOCIAL | {12,13,14,15,23}
+ACTIVE = set(SHIELDS) | set(BOOSTS) | SOCIAL | {5,6,7,8,12,13,14,15,23}
 PENALTIES = {1:2,2:5,3:10,4:15}
 VAULT_LEVEL = {2:'N',3:'R',4:'SR'}
 VAULT_GOALS = {'N':(6,100),'R':(8,5),'SR':(10,3),'SSR':(12,1)}
@@ -77,6 +80,14 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                     result['vault_discount_used']=bool(restored and discounted<k and body.kills<k)
                     if restored: c.execute("UPDATE game_vault SET state='restored' WHERE id=?",(v['id'],))
                     result['vault_restored']=restored
+            extra=get(c,"SELECT * FROM game_reward_tasks WHERE match_id=? AND state='reserved'",(body.match_id,))
+            if extra:
+                goal=rules['contracts'][extra['tier']-1]
+                ok=body.kills>=goal['kills'] and body.rank<=goal['rank']
+                benefit=cap(c,base+bonus+goal['bonus'],True)-cap(c,base+bonus,True) if ok else 0
+                if benefit: bonus+=goal['bonus']
+                result['reward_task']={'id':extra['id'],'success':ok,'bonus':benefit}
+                c.execute("UPDATE game_reward_tasks SET state=? WHERE id=?",('completed' if ok else 'failed',extra['id']))
             if card:
                 code=card['code']
                 if code in BOOSTS:
@@ -124,6 +135,12 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
         tier:int=Field(default=0,ge=0,le=6,strict=True)
         card_id:str|None=None
         vault_id:str|None=None
+        reward_task_id:str|None=None
+    class RewardAction(BaseModel):
+        card_id:str=Field(min_length=1,max_length=128)
+        source_match:str|None=Field(default=None,max_length=128)
+        task_id:str|None=Field(default=None,max_length=128)
+        tier:int|None=Field(default=None,ge=1,le=4,strict=True)
     class Offer(BaseModel):
         match_id:str=Field(min_length=8,max_length=128)
         level:int=Field(ge=1,le=4,strict=True)
@@ -137,7 +154,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
     @app.get('/game/cards')
     def cards(role=Depends(auth)):
         with tx() as c:
-            return {'catalog':[dict(card,code=i,purchasable=i in ACTIVE and i not in (15,23)) for i,card in enumerate(rules['cards'],1)],'inventory':[dict(r) for r in c.execute('SELECT game_cards.*, game_card_tasks.reward AS task_reward, game_card_tasks.kills AS task_kills, game_card_tasks.rank AS task_rank FROM game_cards LEFT JOIN game_card_tasks ON game_card_tasks.card_id=game_cards.id ORDER BY game_cards.rowid DESC')],'rest_free':True}
+            return {'catalog':[dict(card,code=i,purchasable=i in ACTIVE and i not in (15,23)) for i,card in enumerate(rules['cards'],1)],'inventory':[dict(r) for r in c.execute('SELECT game_cards.*, game_card_tasks.reward AS task_reward, game_card_tasks.kills AS task_kills, game_card_tasks.rank AS task_rank FROM game_cards LEFT JOIN game_card_tasks ON game_card_tasks.card_id=game_cards.id ORDER BY game_cards.rowid DESC')],'rest_free':True,'reward_tasks':[dict(row,goal=rules['contracts'][row['tier']-1]) for row in c.execute('SELECT * FROM game_reward_tasks ORDER BY rowid DESC LIMIT 200')]}
     @app.post('/game/cards/buy')
     def buy(body:Buy,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         permit(role,'player')
@@ -150,6 +167,45 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
             change(c,'card_buy',ident,battle=-price)
             return {'card_id':ident,'wallet':public_wallet(c)}
         return once(role,key,{'op':'card_buy',**body.model_dump()},f)
+    @app.post('/game/reward-actions')
+    def reward_action(body:RewardAction,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player')
+        def f(c):
+            card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='owned' AND code IN (5,6,7,8)",(body.card_id,))
+            if not card: fail(409,'reward action card unavailable')
+            code=card['code']
+            if code==7:
+                if not body.task_id or body.source_match or body.tier is None: fail(422,'choose an existing reward task and new tier')
+                task=get(c,"SELECT * FROM game_reward_tasks WHERE id=? AND state='ready' AND source_kind<>'retry'",(body.task_id,))
+                if not task or task['rerolled'] or task['tier']==body.tier: fail(409,'task unavailable or unchanged')
+                c.execute('UPDATE game_reward_tasks SET tier=?,rerolled=1 WHERE id=?',(body.tier,task['id']))
+                ident=task['id']; tier=body.tier
+                c.execute('INSERT INTO game_task_changes VALUES(?,?,?)',(ident,card['id'],now().isoformat()))
+            else:
+                if not body.source_match or body.task_id or body.tier is not None: fail(422,'choose source match only')
+                if get(c,"SELECT 1 FROM game_reward_tasks WHERE state IN ('ready','reserved')"): fail(409,'finish or release existing reward task first')
+                if code==5:
+                    old=get(c,"SELECT * FROM game_plans WHERE match_id=? AND state='settled' AND tier>0",(body.source_match,))
+                    if not old or json.loads(old['result'] or '{}').get('contract_success') is not False: fail(409,'failed original contract required')
+                    kind='retry'; tier=old['tier']
+                else:
+                    offer=get(c,"SELECT * FROM game_offers WHERE match_id=? AND state='accepted'",(body.source_match,))
+                    if not offer: fail(409,'accepted voluntary challenge required')
+                    kind='amnesty' if code==6 else 'upgrade'; tier=1 if code==6 else offer['level']
+                if get(c,'SELECT 1 FROM game_reward_tasks WHERE source_match=? AND source_kind=?',(body.source_match,kind)): fail(409,'source already used')
+                ident=uuid4().hex
+                c.execute("INSERT INTO game_reward_tasks VALUES(?,?,?,?,?,'ready',NULL,0,?)",(ident,body.source_match,kind,card['id'],tier,now().isoformat()))
+                if code in (6,8): c.execute("UPDATE game_offers SET state=? WHERE match_id=?",('withdrawn' if code==6 else 'upgraded',body.source_match))
+            c.execute("UPDATE game_cards SET state='used',match_id=NULL WHERE id=? AND state='owned'",(card['id'],))
+            return {'task_id':ident,'tier':tier,'goal':rules['contracts'][tier-1],'state':'ready'}
+        return once(role,key,{'op':'reward_action',**body.model_dump(exclude_none=True)},f)
+    @app.post('/game/reward-tasks/{ident}/release')
+    def release_reward_task(ident:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player')
+        def f(c):
+            if c.execute("UPDATE game_reward_tasks SET state='released' WHERE id=? AND state='ready'",(ident,)).rowcount!=1: fail(409,'task not ready; cancel its plan first')
+            return {'state':'released'}
+        return once(role,key,{'op':'reward_task_release','id':ident},f)
     @app.get('/game/plans')
     def plans(role=Depends(auth)):
         with tx() as c: return [dict(r) for r in c.execute('SELECT * FROM game_plans ORDER BY rowid DESC LIMIT 200')]
@@ -158,6 +214,10 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
         permit(role,'player')
         def f(c):
             if get(c,'SELECT 1 FROM matches WHERE id=?',(body.match_id,)) or get(c,'SELECT 1 FROM game_plans WHERE match_id=?',(body.match_id,)) or get(c,"SELECT 1 FROM game_plans WHERE state='open'"): fail(409,'match or open plan already exists')
+            if body.reward_task_id:
+                if body.tier or body.vault_id or body.card_id: fail(422,'reward task must be the sole goal')
+                extra=get(c,"SELECT * FROM game_reward_tasks WHERE id=? AND state='ready'",(body.reward_task_id,))
+                if not extra: fail(409,'reward task not ready')
             if body.vault_id:
                 if body.tier: fail(422,'choose either a contract or a collection challenge')
                 v=get(c,"SELECT * FROM game_vault WHERE id=? AND state='open'",(body.vault_id,))
@@ -165,21 +225,25 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
             if body.card_id:
                 card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='owned'",(body.card_id,))
                 if not card: fail(409,'card unavailable')
+                if card['code'] in (5,6,7,8): fail(409,'use this card from reward task page')
                 if card['code']==14: fail(409,'shop card cannot be equipped for a match')
                 if card['code']==15 and (body.tier or body.vault_id): fail(409,'choose the card task instead of another goal')
                 if card['code']==13 and not body.vault_id: fail(409,'collection recovery required for this card')
                 c.execute("UPDATE game_cards SET state='reserved',match_id=? WHERE id=?",(body.match_id,body.card_id))
             c.execute("INSERT INTO game_plans VALUES(?,?,?,?,'open',NULL,?)",(body.match_id,body.tier,body.card_id,body.vault_id,now().isoformat()))
+            if body.reward_task_id:
+                c.execute("UPDATE game_reward_tasks SET state='reserved',match_id=? WHERE id=?",(body.match_id,body.reward_task_id))
             goal=VAULT_GOALS[v['level']] if body.vault_id else None
             if goal and body.card_id and card['code']==13: goal=((goal[0]*7+9)//10,goal[1])
             task=get(c,'SELECT reward,kills,rank FROM game_card_tasks WHERE card_id=?',(body.card_id,)) if body.card_id else None
-            return {'match_id':body.match_id,'state':'open','contract':rules['contracts'][body.tier-1] if body.tier else None,'failure_deduction':0,'vault_goal':goal,**({'card_task':dict(task)} if task else {})}
-        return once(role,key,{'op':'game_plan',**body.model_dump()},f)
+            return {'match_id':body.match_id,'state':'open','contract':rules['contracts'][body.tier-1] if body.tier else None,'failure_deduction':0,'vault_goal':goal,**({'card_task':dict(task)} if task else {}),**({'reward_task':dict(extra,goal=rules['contracts'][extra['tier']-1])} if body.reward_task_id else {})}
+        return once(role,key,{'op':'game_plan',**body.model_dump(exclude={'reward_task_id'}),**({'reward_task_id':body.reward_task_id} if body.reward_task_id else {})},f)
     @app.post('/game/plans/{match_id}/cancel')
     def cancel(match_id:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         def f(c):
             row=get(c,"SELECT * FROM game_plans WHERE match_id=? AND state='open'",(match_id,))
             if not row: fail(409,'plan not open')
+            c.execute("UPDATE game_reward_tasks SET state='ready',match_id=NULL WHERE match_id=? AND state='reserved'",(match_id,))
             release(c,row['card_id']);c.execute("UPDATE game_plans SET state='cancelled' WHERE match_id=?",(match_id,));return {'state':'cancelled'}
         return once(role,key,{'op':'game_cancel','match_id':match_id},f)
     @app.get('/game/latest-match')
