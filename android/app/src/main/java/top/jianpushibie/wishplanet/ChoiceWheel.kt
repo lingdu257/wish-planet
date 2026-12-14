@@ -93,7 +93,7 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
                         if(kind=="card"&&last.optString("label")=="藏宝阁折扣卡"){
                             Text("在藏宝阁恢复任务中装备此卡。")
                             TextButton(onClick={goTo(9)}){Text("前往藏宝阁")}
-                        }else if(kind=="card"&&last.optString("label")=="商城优惠卡"){
+                        }else if(kind=="card"&&last.optString("label") in listOf("商城优惠卡","心愿折扣券","终极心愿券")){
                             Text("在商城确认折扣金额和本金后使用。")
                             TextButton(onClick={goTo(1)}){Text("前往商城")}
                         }else if(kind=="card"&&last.optString("label")=="幸运宝箱卡"){
