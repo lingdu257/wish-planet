@@ -2,12 +2,16 @@
 import json
 import secrets
 from fastapi import Depends, Header
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS spin_state(id INTEGER PRIMARY KEY CHECK(id=1), rounds TEXT NOT NULL, roles TEXT NOT NULL);
 INSERT OR IGNORE INTO spin_state VALUES(1,'[]','[]');
 CREATE TABLE IF NOT EXISTS match_spins(match_id TEXT PRIMARY KEY REFERENCES matches(id), kind TEXT NOT NULL, asker TEXT, points INTEGER NOT NULL, credited INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'pending');
+CREATE TABLE IF NOT EXISTS truth_preset(id INTEGER PRIMARY KEY CHECK(id=1), question INTEGER CHECK(question BETWEEN 0 AND 49));
+INSERT OR IGNORE INTO truth_preset VALUES(1,NULL);
+CREATE TABLE IF NOT EXISTS truth_topics(match_id TEXT PRIMARY KEY REFERENCES match_spins(match_id), suggestion INTEGER CHECK(suggestion BETWEEN 0 AND 49), question INTEGER CHECK(question BETWEEN 0 AND 49), mode TEXT CHECK(mode IN ('random','designated')));
+
 '''
 WEIGHTS = [120,100,80,60,50,35,25,15,10,5]  # sum 500; conditional on points
 
@@ -46,13 +50,53 @@ def release_due(c,change,periods):
 def register(app,auth,permit,tx,once,fail,change,periods):
     class Finish(BaseModel):
         completed:bool=False
+    class Preset(BaseModel):
+        question:int|None=Field(default=None,ge=0,le=49,strict=True)
+    class Topic(BaseModel):
+        designated:bool=False
+        replace:bool=False
+    def spin_record(c,mid):
+        row=dict(c.execute('SELECT * FROM match_spins WHERE match_id=?',(mid,)).fetchone())
+        topic=c.execute('SELECT suggestion,question,mode FROM truth_topics WHERE match_id=?',(mid,)).fetchone()
+        if topic: row.update(dict(topic))
+        return row
+    @app.post('/spin/topic-preset')
+    def preset(body:Preset,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'admin')
+        def f(c):
+            c.execute('UPDATE truth_preset SET question=? WHERE id=1',(body.question,))
+            return {'question':body.question,'mode':'designated'}
+        return once(role,key,{'op':'truth_preset',**body.model_dump()},f)
+    @app.post('/spin/{match_id}/topic')
+    def topic(match_id:str,body:Topic,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player')
+        def f(c):
+            row=c.execute("SELECT kind,state FROM match_spins WHERE match_id=?",(match_id,)).fetchone()
+            if not row or row['kind']!='truth' or row['state']!='revealed': fail(409,'truth invitation not open')
+            c.execute('INSERT OR IGNORE INTO truth_topics(match_id) VALUES(?)',(match_id,))
+            old=c.execute('SELECT * FROM truth_topics WHERE match_id=?',(match_id,)).fetchone()
+            if old['question'] is not None and not body.replace: return spin_record(c,match_id)
+            if body.designated:
+                if old['suggestion'] is None: fail(409,'no designated topic')
+                q=old['suggestion']; mode='designated'
+            else:
+                weights=[25,25,20,20,10]; n=secrets.randbelow(100); group=0
+                for i,w in enumerate(weights):
+                    n-=w
+                    if n<0: group=i; break
+                q=group*10+secrets.randbelow(10); mode='random'
+                if old['question']==q: q=group*10+(q%10+1)%10
+            c.execute('UPDATE truth_topics SET question=?,mode=? WHERE match_id=?',(q,mode,match_id))
+            return spin_record(c,match_id)
+        return once(role,key,{'op':'truth_topic','id':match_id,**body.model_dump()},f)
     @app.get('/spin')
     def status(role=Depends(auth)):
         with tx() as c:
             pending=c.execute("SELECT COUNT(*) FROM match_spins WHERE state='pending'").fetchone()[0]
             outstanding=c.execute("SELECT COALESCE(SUM(points-credited),0) FROM match_spins WHERE state='revealed' AND kind='points'").fetchone()[0]
-            history=[dict(r) for r in c.execute("SELECT * FROM match_spins WHERE state<>'pending' ORDER BY rowid DESC LIMIT 100")]
-            return {'pending':pending,'deferred_points':outstanding,'history':history}
+            history=[spin_record(c,r['match_id']) for r in c.execute("SELECT match_id FROM match_spins WHERE state<>'pending' ORDER BY rowid DESC LIMIT 100")]
+            preset=c.execute('SELECT question FROM truth_preset WHERE id=1').fetchone()['question']
+            return {'pending':pending,'deferred_points':outstanding,'history':history,'next_designated_question':preset}
     @app.post('/spin/claim')
     def claim(key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         permit(role,'player')
@@ -60,8 +104,12 @@ def register(app,auth,permit,tx,once,fail,change,periods):
             r=c.execute("SELECT * FROM match_spins WHERE state='pending' ORDER BY rowid LIMIT 1").fetchone()
             if not r: fail(409,'no free spin available')
             c.execute("UPDATE match_spins SET state='revealed' WHERE match_id=?",(r['match_id'],))
+            if r['kind']=='truth':
+                q=c.execute('SELECT question FROM truth_preset WHERE id=1').fetchone()['question']
+                c.execute('INSERT OR IGNORE INTO truth_topics(match_id,suggestion) VALUES(?,?)',(r['match_id'],q))
+                c.execute('UPDATE truth_preset SET question=NULL WHERE id=1')
             release_due(c,change,periods)
-            return dict(c.execute('SELECT * FROM match_spins WHERE match_id=?',(r['match_id'],)).fetchone())
+            return spin_record(c,r['match_id'])
         return once(role,key,{'op':'spin_claim'},f)
     @app.post('/spin/release')
     def release(key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
