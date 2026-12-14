@@ -143,7 +143,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     class Prize(BaseModel):
         prize_id:str
         use_heart:bool=False
-        expected_price:int|None=Field(default=None,gt=0,strict=True)
+        expected_price:int|None=Field(default=None,ge=0,strict=True)
         expected_heart:int|None=Field(default=None,ge=0,strict=True)
         discount_card_id:str|None=Field(default=None,min_length=1,max_length=128)
     class Resolution(BaseModel): accept:bool
@@ -201,10 +201,10 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
         def f(c):
             discount=0
             if body.discount_card_id:
-                card=c.execute("SELECT * FROM game_cards WHERE id=? AND code=14 AND state='owned'",(body.discount_card_id,)).fetchone()
+                card=c.execute("SELECT * FROM game_cards WHERE id=? AND code IN (14,29,31) AND state='owned'",(body.discount_card_id,)).fetchone()
                 if not card: fail(409,'discount card unavailable')
                 if body.expected_price is None or body.expected_heart is None: fail(409,'confirm exact discounted price and principal amount')
-                discount=min(p['points']//10,30)
+                discount={14:min(p['points']//10,30),29:min(p['points']//5,60),31:min(p['points'],100)}[card['code']]
             w=wallet(c); price=p['points']-discount; promo=min(w['promo'],price); battle=min(w['battle'],price-promo); heart=price-promo-battle
             if heart and (not body.use_heart or w['heart']<heart): fail(409,'insufficient points or principal not authorized')
             if body.expected_price is not None and body.expected_price!=price: fail(409,'price changed; reconfirm')
@@ -288,7 +288,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             c.execute("UPDATE orders SET state='cancelled' WHERE id=?",(order_id,))
             disc=c.execute('SELECT * FROM exchange_discounts WHERE order_id=?',(order_id,)).fetchone()
             if disc:
-                if c.execute("UPDATE game_cards SET state='owned' WHERE id=? AND code=14 AND state='reserved' AND match_id IS NULL",(disc['card_id'],)).rowcount!=1: fail(409,'discount card reservation missing')
+                if c.execute("UPDATE game_cards SET state='owned' WHERE id=? AND code IN (14,29,31) AND state='reserved' AND match_id IS NULL",(disc['card_id'],)).rowcount!=1: fail(409,'discount card reservation missing')
             budget_change(c,'exchange_cancel',order_id,b+p+(disc['discount'] if disc else 0))
             change(c,'exchange_cancel',order_id,battle=b,promo=p,heart=h)
             return {'state':'cancelled','wallet':public_wallet(c)}
@@ -303,7 +303,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             if order_row['source']=='exchange' and original is None: fail(409,'exchange ledger missing; reconcile before fulfillment')
             disc=c.execute('SELECT * FROM exchange_discounts WHERE order_id=?',(order_id,)).fetchone()
             if disc:
-                if c.execute("UPDATE game_cards SET state='used' WHERE id=? AND code=14 AND state='reserved' AND match_id IS NULL",(disc['card_id'],)).rowcount!=1: fail(409,'discount card reservation missing')
+                if c.execute("UPDATE game_cards SET state='used' WHERE id=? AND code IN (14,29,31) AND state='reserved' AND match_id IS NULL",(disc['card_id'],)).rowcount!=1: fail(409,'discount card reservation missing')
             bonus=allocate_principal(c,-original['heart'],True) if original and original['heart']<0 else 0
             n=c.execute("UPDATE orders SET state='fulfilled' WHERE id=? AND state='pending'",(order_id,)).rowcount
             if n!=1: fail(409,'order state changed; retry after refresh')
