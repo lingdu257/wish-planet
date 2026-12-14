@@ -294,3 +294,19 @@ def test_vault_discount_card_returns_if_not_used_for_vault(c):
     assert plan(c,2,card_id=discount).status_code==200
     match(c,2,kills=1,rank=3)
     assert card(c,discount)['state']=='owned'
+
+
+@pytest.mark.parametrize(
+    ('level','vault_level','required_kills','rank'),
+    [(3,'R',6,5),(4,'SR',7,3)],
+)
+def test_vault_discount_card_uses_ceiling_for_all_supported_vault_levels(c,level,vault_level,required_kills,rank):
+    match(c,1,kills=20,rank=3)
+    offer(c,1,level=level)
+    ident=choose(c,1,choice='virtual_collection').json()['virtual_collection']
+    discount=buy(c,13,f'vault-discount-{level}').json()['card_id']
+    assert plan(c,2,vault_id=ident,card_id=discount).status_code==200
+    result=match(c,2,kills=required_kills,rank=rank).json()
+    assert result['game']['vault_goal']=={'level':vault_level,'kills':required_kills,'rank':rank,'discounted':True}
+    assert result['game']['vault_restored'] is True
+    assert card(c,discount)['state']=='used'
