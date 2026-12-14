@@ -142,3 +142,48 @@ def test_heart_isolated_from_game_points(c):
     match(c,kills=0,rank=100);offer(c,1,4,36)
     assert choose(c,choice='points').json()['deduction']==0
     assert get(c,'/wallet')['heart']==100
+
+
+def test_streak_guard_preserves_streak_and_consumes_only_on_loss(c):
+    assert match(c,1,kills=10,rank=1).status_code==200
+    ident=buy(c,12,'buy-streak-guard').json()['card_id']
+    assert plan(c,2,card_id=ident).status_code==200
+    assert match(c,2,kills=1,rank=1).json()['game']['streak_guard_used'] is False
+    assert card(c,ident)['state']=='owned'
+    assert plan(c,3,card_id=ident).status_code==200
+    result=match(c,3,kills=0,rank=100).json()
+    assert result['game']['streak_guard_used'] is True
+    assert result['earned']==0 and card(c,ident)['state']=='used'
+    assert match(c,4,kills=1,rank=1).json()['game']['streak_bonus']==3
+
+@pytest.mark.parametrize('kills,restored,used',[(4,False,False),(5,True,True),(6,True,False)])
+def test_collection_discount_applies_only_when_needed(c,kills,restored,used):
+    match(c,1,kills=10)
+    assert offer(c).status_code==200
+    vid=choose(c,choice='virtual_collection').json()['virtual_collection']
+    ident=buy(c,13,'buy-vault-discount').json()['card_id']
+    assert plan(c,2,card_id=ident).status_code==409
+    p=plan(c,3,vault_id=vid,card_id=ident)
+    assert p.status_code==200 and p.json()['vault_goal']==[5,100]
+    result=match(c,3,kills=kills,rank=100).json()
+    assert result['game']['vault_restored'] is restored
+    assert result['game']['vault_discount_used'] is used
+    assert card(c,ident)['state']==('used' if used else 'owned')
+
+def test_collection_discount_cancel_returns_card(c):
+    match(c);offer(c)
+    vid=choose(c,choice='virtual_collection').json()['virtual_collection']
+    ident=buy(c,13,'buy-discount-cancel').json()['card_id']
+    assert plan(c,2,vault_id=vid,card_id=ident).status_code==200
+    assert post(c,'/game/plans/match-id-0002/cancel',key='cancel-discount-plan').status_code==200
+    assert card(c,ident)['state']=='owned'
+
+def test_v7_base_card_and_challenge_catalog(c):
+    rules=get(c,'/rules')
+    assert len(rules['cards'])==23
+    assert [len(x) for x in rules['penalties']]==[12,14,10,4]
+    assert rules['penalties'][0][7]=='游戏内观察员'
+    catalog=get(c,'/game/cards')['catalog']
+    assert catalog[11]['purchasable'] and catalog[12]['purchasable']
+    assert not catalog[14]['purchasable']
+    assert not catalog[22]['purchasable']
