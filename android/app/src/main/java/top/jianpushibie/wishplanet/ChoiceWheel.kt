@@ -1,0 +1,106 @@
+package top.jianpushibie.wishplanet
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import org.json.JSONObject
+import org.json.JSONArray
+import java.util.UUID
+
+private fun JSONArray?.choiceRows():List<JSONObject> =
+    if(this==null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+internal fun choiceTitle(kind:String):String=when(kind){
+    "gift"->"心愿礼物";"contract"->"特殊契约";"card"->"背包道具";"vault"->"藏宝阁";"challenge"->"趣味挑战";else->"玩法"
+}
+
+@Composable
+internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,enabled:Boolean,
+                             goTo:(Int)->Unit,propose:(String,JSONObject,String)->Unit) {
+    val categories=feed.optJSONArray("categories").choiceRows()
+    var kind by remember{mutableStateOf("gift")}
+    val category=categories.firstOrNull{it.optString("kind")==kind}
+    val options=category?.optJSONArray("options").choiceRows()
+    val preset=category?.optJSONObject("preset")
+    val last=category?.optJSONObject("latest")
+    var selected by remember(kind){mutableStateOf("")}
+    var open by remember(kind){mutableStateOf(false)}
+    var categoryOpen by remember{mutableStateOf(false)}
+    val selectedRow=options.firstOrNull{it.optString("value")==selected}
+    Panel {
+        Text("百变玩法转盘",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+        Text("抽取推荐内容，再确认使用。")
+        Box {
+            OutlinedButton(enabled=enabled,onClick={categoryOpen=true},modifier=Modifier.fillMaxWidth()){
+                Text(choiceTitle(kind)+" ▾")
+            }
+            DropdownMenu(expanded=categoryOpen,onDismissRequest={categoryOpen=false}){
+                categories.forEach { c ->
+                    DropdownMenuItem(text={Text(choiceTitle(c.optString("kind")))},onClick={kind=c.optString("kind");categoryOpen=false})
+                }
+            }
+        }
+        if(options.isEmpty()) Text("当前没有可选内容")
+        else WheelGraphic(options.map{it.optString("label")},0f,Modifier.fillMaxWidth().heightIn(max=230.dp))
+        if(preset!=null) {
+            Text("下一次 · 管理员指定",color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+            Text(preset.optString("label"))
+        }
+        if(admin) {
+            Box {
+                OutlinedButton(enabled=enabled&&options.isNotEmpty(),onClick={open=true},modifier=Modifier.fillMaxWidth()){
+                    Text(selectedRow?.optString("label")?:"设置下一次指定内容")
+                }
+                DropdownMenu(expanded=open,onDismissRequest={open=false},modifier=Modifier.heightIn(max=360.dp)){
+                    options.forEach { v ->
+                        DropdownMenuItem(text={Text(v.optString("label"))},onClick={selected=v.optString("value");open=false})
+                    }
+                }
+            }
+            Button(enabled=enabled&&selectedRow!=null,onClick={
+                propose("/admin/wheel/preset",JSONObject().put("kind",kind).put("value",selected),
+                    "设置可见的指定内容："+selectedRow?.optString("label"))
+            }){Text("保存指定")}
+            OutlinedButton(enabled=enabled&&preset!=null,onClick={
+                propose("/admin/wheel/preset",JSONObject().put("kind",kind).put("value",JSONObject.NULL),"恢复随机推荐")
+            }){Text("恢复随机")}
+        }else{
+            Button(enabled=enabled&&options.isNotEmpty(),onClick={
+                propose("/wheel/recommend",JSONObject().put("kind",kind).put("mode","random"),"开启"+choiceTitle(kind)+"随机推荐转盘")
+            },modifier=Modifier.fillMaxWidth()){Text("开启随机转盘")}
+            if(preset!=null) OutlinedButton(enabled=enabled,onClick={
+                propose("/wheel/recommend",JSONObject().put("kind",kind).put("mode","designated").put("expected",preset.optString("value")),
+                    "选择管理员指定内容："+preset.optString("label"))
+            },modifier=Modifier.fillMaxWidth()){Text("选择指定内容")}
+        }
+        if(last!=null){
+            HorizontalDivider()
+            Text(if(last.optString("mode")=="designated")"上次指定结果" else "上次随机结果")
+            Text(last.optString("label"),style=MaterialTheme.typography.titleMedium)
+            val value=last.optString("value")
+            val available=options.any{it.optString("value")==value}
+            if(!admin&&available){
+                when(kind){
+                    "gift"->{
+                        Button(enabled=enabled,onClick={
+                            propose("/progress/wishes",JSONObject().put("slot","short").put("prize_id",value),"设为短期心愿，不消耗积分")
+                        }){Text("设为短期心愿")}
+                        TextButton(onClick={goTo(1)}){Text("前往商城")}
+                    }
+                    "contract","card","vault"->{
+                        Button(enabled=enabled&&!hasOpenPlan,onClick={
+                            val body=JSONObject().put("match_id",UUID.randomUUID().toString()).put("tier",if(kind=="contract")value.toInt() else 0)
+                            if(kind=="card")body.put("card_id",value)
+                            if(kind=="vault")body.put("vault_id",value)
+                            propose("/game/plans",body,"确认下一局计划："+last.optString("label"))
+                        }){Text(if(hasOpenPlan)"已有下一局计划" else "用于下一局")}
+                    }
+                    "challenge"->Text("挑战推荐已同步，双方可在挑战页面确认。")
+                }
+            }
+            if(kind=="challenge") TextButton(onClick={goTo(8)}){Text("前往挑战")}
+        }
+    }
+}
