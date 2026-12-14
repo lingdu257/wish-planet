@@ -195,3 +195,74 @@ def test_rare_catalog_is_visible_but_not_sold(c):
     assert [r['rarity'] for r in rare]==['SR','SR','SSR','SSR','SSR','SSR','UR','UR']
     assert all(r['availability']=='preview_only' and not r['paid'] for r in rare)
     assert buy(c,24,'rare-not-sold').status_code==422
+
+
+def test_shop_discount_reserves_full_budget_and_returns_on_cancel(c):
+    match(c,1,kills=12,rank=3)
+    ident=buy(c,14,'shop-card-buy').json()['card_id']
+    before=get(c,'/wallet')
+    budget=c.get('/wallet',headers=headers('admin','budget-read')).json()['budget']
+    assert plan(c,2,card_id=ident).status_code==409
+    body={'prize_id':'G01','expected_price':18,'expected_heart':0,'discount_card_id':ident}
+    assert post(c,'/shop/exchange',key='shop-discount-stale',data=dict(body,expected_price=20)).status_code==409
+    assert card(c,ident)['state']=='owned'
+    first=post(c,'/shop/exchange',key='shop-discount-first',data=body)
+    assert first.status_code==200
+    out=first.json(); oid=out['order_id']
+    assert out['discount']==2 and out['price']==18
+    assert post(c,'/shop/exchange',key='shop-discount-first',data=body).json()==out
+    assert card(c,ident)['state']=='reserved'
+    assert post(c,'/shop/exchange',key='shop-discount-second',data=body).status_code==409
+    assert c.get('/wallet',headers=headers('admin','budget-read')).json()['budget']==budget-20
+    assert get(c,'/wallet')['promo']==before['promo']-18
+    assert post(c,f'/orders/{oid}/cancel',key='shop-discount-cancel').status_code==200
+    assert get(c,'/wallet')==before and card(c,ident)['state']=='owned'
+    assert c.get('/wallet',headers=headers('admin','budget-read')).json()['budget']==budget
+    oid=post(c,'/shop/exchange',key='shop-discount-again',data=body).json()['order_id']
+    assert post(c,f'/admin/orders/{oid}/fulfill','admin','shop-discount-fulfill').status_code==200
+    assert card(c,ident)['state']=='used'
+    assert post(c,f'/orders/{oid}/cancel',key='shop-discount-late-cancel').status_code==409
+    assert sum(row['amount'] for row in c.get('/admin/budget-ledger',headers=headers('admin','budget-ledger-read')).json())==budget-20
+
+
+def test_shop_discount_cap_with_principal(c):
+    match(c,1,kills=20,rank=1)
+    ident=buy(c,14,'coupon-cap-buy').json()['card_id']
+    fid='coupon-fee-001'
+    assert post(c,'/admin/fees','admin','coupon-fee-create',{'fee_id':fid,'cents':5000}).status_code==200
+    assert post(c,f'/fees/{fid}/choose',key='coupon-fee-choice',data={'points':500}).status_code==200
+    assert post(c,f'/admin/fees/{fid}/settle','admin','coupon-fee-settle',{'expected_points':500,'payment_ref':'coupon-external-pay'}).status_code==200
+    before=get(c,'/wallet')
+    principal=420-before['battle']-before['promo']
+    budget=c.get('/wallet',headers=headers('admin','budget-before')).json()['budget']
+    body={'prize_id':'G08','use_heart':True,'expected_price':420,'expected_heart':principal,'discount_card_id':ident}
+    result=post(c,'/shop/exchange',key='coupon-principal',data=body)
+    assert result.status_code==200 and result.json()['discount']==30
+    assert result.json()['heart_used']==principal
+    assert c.get('/wallet',headers=headers('admin','budget-after')).json()['budget']==budget-450+principal
+    oid=result.json()['order_id']
+    assert post(c,f'/orders/{oid}/cancel',key='coupon-principal-cancel').status_code==200
+    assert get(c,'/wallet')==before and card(c,ident)['state']=='owned'
+    assert c.get('/wallet',headers=headers('admin','budget-end')).json()['budget']==budget
+
+
+def test_lucky_chest_task_is_free_fixed_and_consumed_only_for_actual_reward(c,monkeypatch):
+    monkeypatch.setattr('backend.game.randbelow',lambda n:0)
+    result=match(c,1,kills=20,rank=1).json()
+    ident=next(d['id'] for d in result['game']['drops'] if d['code']==15)
+    task=card(c,ident)
+    assert (task['task_reward'],task['task_kills'],task['task_rank'])==(8,5,100)
+    assert buy(c,15,'cannot-buy-lucky').status_code==409
+    assert plan(c,2,card_id=ident,tier=1).status_code==409
+    assert plan(c,3,card_id=ident).json()['card_task']=={'reward':8,'kills':5,'rank':100}
+    assert post(c,'/game/plans/match-id-0003/cancel',key='lucky-cancel-plan').status_code==200
+    assert card(c,ident)['task_reward']==8 and card(c,ident)['state']=='owned'
+    assert plan(c,4,card_id=ident).status_code==200
+    failed=match(c,4,kills=4,rank=100).json()
+    assert failed['game']['card_task_success'] is False and card(c,ident)['state']=='owned'
+    assert plan(c,5,card_id=ident).status_code==200
+    success=match(c,5,kills=5,rank=100).json()
+    assert success['game']['card_bonus']==8 and success['earned']==13
+    assert card(c,ident)['state']=='used'
+    result=match(c,6,kills=20,rank=1).json()
+    assert all(d['code']!=15 for d in result['game']['drops'])
