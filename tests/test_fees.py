@@ -21,11 +21,13 @@ def test_consent_cash_default(c):
     assert post(c,f'/admin/fees/{fid}/settle','admin','bad-settlement',{'expected_points':200,'payment_ref':'cash-payment'}).status_code==409
     r=post(c,f'/admin/fees/{fid}/settle','admin','ok-settlement',{'expected_points':0,'payment_ref':'cash-payment'})
     assert r.json()['cash_cents']==2599 and balance(c)['heart']==0
+
 def test_bonus_and_replay(c):
     fid,r=fee(c); assert r.json()['pending_bonus']==25 and balance(c)['heart']==200 and balance(c)['promo']==50
     assert post(c,f'/admin/fees/{fid}/settle','admin','settle-0001',{'expected_points':200,'payment_ref':'payment-0001'}).json()==r.json()
     assert post(c,f'/admin/fees/{fid}/settle','admin','different-key',{'expected_points':200,'payment_ref':'payment-0001'}).status_code==409
     assert balance(c)['heart']==200
+
 def test_explicit_principal_and_no_bonus_loop(c):
     fee(c)
     assert post(c,'/shop/exchange','player','no-principal',{'prize_id':'G06'}).status_code==409
@@ -35,6 +37,7 @@ def test_explicit_principal_and_no_bonus_loop(c):
     oid=r.json()['order_id']
     assert post(c,f'/admin/orders/{oid}/fulfill','admin','fulfill-fee-order').json()['bonus_released']==25
     assert balance(c)['promo']==25
+
 def test_refund_reservation_and_cancel(c):
     fee(c)
     r=post(c,'/refunds','player','refund-request',{'points':200}); rid=r.json()['refund_id']
@@ -43,6 +46,7 @@ def test_refund_reservation_and_cancel(c):
     assert post(c,f'/refunds/{rid}/cancel','player','cancel-refund').status_code==200
     assert balance(c)['heart']==200
     assert post(c,f'/admin/refunds/{rid}/paid','admin','late-payment',{'payment_ref':'refund-payment'}).status_code==409
+
 def test_refund_no_bonus_and_no_reuse(c):
     fee(c)
     r=post(c,'/refunds','player','refund-request',{'points':200}); rid=r.json()['refund_id']
@@ -51,20 +55,24 @@ def test_refund_no_bonus_and_no_reuse(c):
     assert balance(c)['promo']==50 and balance(c)['heart']==0
     assert post(c,f'/refunds/{rid}/cancel','player','late-cancel').status_code==409
     assert post(c,'/refunds','player','another-refund',{'points':1}).status_code==409
+
 def test_weekly_bonus_cap(c):
     for i in range(3):
         _,r=fee(c,str(i).zfill(4),10000,1000); assert r.json()['pending_bonus']==(150 if i==0 else 0)
     assert balance(c)['heart']==3000 and balance(c)['promo']==50
+
 def test_concurrent_refunds(c):
     fee(c)
     def call(i): return post(c,'/refunds','player',f'refund-concurrent-{i}',{'points':200})
     with ThreadPoolExecutor(8) as pool: results=list(pool.map(call,range(8)))
     assert sum(r.status_code==200 for r in results)==1
     assert balance(c)['heart']==0
+
 def test_principal_not_draw_funds(c):
     fee(c)
     assert post(c,'/draw/custom','player','draw-request',{'prize_ids':['G33']}).status_code==409
     assert balance(c)['heart']==200
+
 def test_fee_validation(c):
     assert post(c,'/admin/fees','admin','bad-fee-cents',{'fee_id':'fee-0000001','cents':-1}).status_code==422
     fid,r=fee(c); assert r.status_code==200
