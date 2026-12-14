@@ -5,6 +5,7 @@ on:
       - work/phase-02-ledger-audit-20261214
       - work/phase-03-draw-wheel-20261214
       - work/phase-04-gameplay-20261215
+      - work/phase-05-growth-20261215
     paths:
       - 'android/**'
       - '.github/workflows/android-compile-check.yml'
