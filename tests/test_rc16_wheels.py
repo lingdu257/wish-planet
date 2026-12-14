@@ -25,11 +25,14 @@ def test_second_wheel_preset_visible_and_one_shot(tmp_path):
     mid=r['match_id']
     path=f'/spin/{mid}/topic'
     before=c.get('/wallet',headers=h()).json()
-    assert post(c,path,'admin','wrong-role',{'designated':True}).status_code==403
-    out=post(c,path,'player','accept-topic',{'designated':True}).json()
+    asker=r['asker']
+    wrong='player' if asker=='admin' else 'admin'
+    right='admin' if asker=='admin' else 'player'
+    assert post(c,path,wrong,'wrong-role',{'designated':True}).status_code==403
+    out=post(c,path,right,'accept-topic',{'designated':True}).json()
     assert out['question']==18 and out['mode']=='designated'
-    assert post(c,path,'player','accept-topic',{'designated':True}).json()==out
-    assert post(c,path,'player','same-topic',{'designated':False}).json()==out
+    assert post(c,path,right,'accept-topic',{'designated':True}).json()==out
+    assert post(c,path,right,'same-topic',{'designated':False}).json()==out
     assert c.get('/spin',headers=h('admin')).json()['history'][0]['question']==18
     assert c.get('/wallet',headers=h()).json()==before
     assert post(c,f'/spin/{mid}/finish','player','end-topic',{'completed':False}).status_code==200
@@ -39,9 +42,10 @@ def test_random_topic_does_not_apply_preset(tmp_path):
     c=setup(tmp_path)
     post(c,'/spin/topic-preset','admin','preset-two',{'question':49})
     r=truth(c);path='/spin/'+r['match_id']+'/topic'
-    out=post(c,path,'player','random-topic',{'designated':False}).json()
+    right='admin' if r['asker']=='admin' else 'player'
+    out=post(c,path,right,'random-topic',{'designated':False}).json()
     assert out['mode']=='random' and 0<=out['question']<50
-    out2=post(c,path,'player','replace-topic',{'replace':True}).json()
+    out2=post(c,path,right,'replace-topic',{'replace':True}).json()
     assert out2['question']!=out['question'] and out2['mode']=='random'
     c=setup(tmp_path)
     assert c.get('/spin',headers=h()).json()['history'][0]['question']==out2['question']
