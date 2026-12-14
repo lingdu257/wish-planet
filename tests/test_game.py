@@ -187,3 +187,11 @@ def test_v7_base_card_and_challenge_catalog(c):
     assert catalog[11]['purchasable'] and catalog[12]['purchasable']
     assert not catalog[14]['purchasable']
     assert not catalog[22]['purchasable']
+
+
+def test_rare_catalog_is_visible_but_not_sold(c):
+    rare=get(c,'/rules')['rare_cards']
+    assert len(rare)==8 and len({r['id'] for r in rare})==8
+    assert [r['rarity'] for r in rare]==['SR','SR','SSR','SSR','SSR','SSR','UR','UR']
+    assert all(r['availability']=='preview_only' and not r['paid'] for r in rare)
+    assert buy(c,24,'rare-not-sold').status_code==422
