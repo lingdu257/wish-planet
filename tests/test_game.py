@@ -742,6 +742,6 @@ def test_inventory_twelve_and_three_same_kind_limits_include_reserved_cards(c):
     assert len(inventory)==12
     assert sum(x['code']==5 for x in inventory)==3
     assert buy(c,14,'inventory-thirteenth').status_code==409
-    reserved=inventory[0]
+    reserved=next(x for x in inventory if x['code']==1)
     assert plan(c,4,card_id=reserved['id']).status_code==200
     assert buy(c,14,'inventory-full-with-reserved').status_code==409
