@@ -21,7 +21,7 @@ CREATE TRIGGER IF NOT EXISTS growth_match_settled
 AFTER INSERT ON matches
 BEGIN
     INSERT OR IGNORE INTO growth_events(event_type,source_type,source_id,payload)
-    VALUES('match_settled','matches',NEW.id,json_object('earned',NEW.earned,'detail',json(NEW.detail)));
+    VALUES('match_settled','matches',NEW.id,json_object('earned',NEW.earned,'kills',json_extract(NEW.detail,'$.kills'),'rank',json_extract(NEW.detail,'$.rank')));
     INSERT OR IGNORE INTO growth_events(event_type,source_type,source_id,payload)
     SELECT 'honor_level_up','matches',NEW.id||':'||t.level,
            json_object('level',t.level,'title',t.title,'lifetime',(SELECT COALESCE(SUM(earned),0) FROM matches))
