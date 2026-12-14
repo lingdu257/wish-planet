@@ -19,7 +19,7 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
                             propose: (String,JSONObject,String)->Unit) {
     val existing = plans.rows().firstOrNull { it.optString("state")=="open" }
     val catalog=cards.optJSONArray("catalog").rows().associateBy { it.optInt("code") }
-    val inventory=cards.optJSONArray("inventory").rows().filter { it.optString("state")=="owned" && it.optInt("code")!=13 }
+    val inventory=cards.optJSONArray("inventory").rows().filter { it.optString("state")=="owned" && it.optInt("code") !in listOf(13,14) }
     val contracts=rules.optJSONArray("contracts").rows()
     var matchId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var tier by remember { mutableIntStateOf(0) }
@@ -62,12 +62,13 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
                     DropdownMenuItem(text={Text("不装备")},onClick={card="";openCard=false})
                     inventory.forEach { v ->
                         DropdownMenuItem(text={Text(catalog[v.optInt("code")]?.optString("name") ?: "道具")},
-                            onClick={card=v.optString("id");openCard=false})
+                            onClick={card=v.optString("id");if(v.optInt("code")==15) tier=0;openCard=false})
                     }
                 }
             }
+            if(selected?.optInt("code")==15) Text("宝箱任务：淘汰 "+selected.optInt("task_kills")+" · 排名≤"+selected.optInt("task_rank")+" · 奖励最多 "+selected.optInt("task_reward")+" 积分；请选择无契约。")
             val valid=matchId.trim().matches(Regex("[A-Za-z0-9_-]{8,128}")) &&
-                (card.isEmpty() || selected!=null)
+                (card.isEmpty() || selected!=null) && (selected?.optInt("code")!=15 || tier==0)
             Button(enabled=enabled&&valid,onClick={
                 val body=JSONObject().put("match_id",matchId.trim()).put("tier",tier)
                 if(selected!=null) body.put("card_id",selected.optString("id"))
