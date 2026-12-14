@@ -96,6 +96,8 @@ def test_custom_draw_weekly_quota_and_claim_cost(tmp_path,monkeypatch):
                     json={'accept':True})
     assert accepted.status_code==200 and accepted.json()['state']=='awarded'
     assert c.get('/wallet',headers=h()).json()['battle']==before['battle']-20
+    assert c.post('/admin/matches',headers=h('admin','custom-quota-match-2'),
+                    json={'match_id':'custom-quota-match-2','kills':20,'rank':1}).status_code==200
     second=c.post('/draw/custom',headers=h(key='custom-quota-2'),json={'prize_ids':selected})
     assert second.status_code==200
     third=c.post('/draw/custom',headers=h(key='custom-quota-3'),json={'prize_ids':selected})
