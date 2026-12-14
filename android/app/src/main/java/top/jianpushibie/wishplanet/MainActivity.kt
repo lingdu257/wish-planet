@@ -426,6 +426,17 @@ private fun WishPlanet() {
                                 if (!data.admin) {
                                     val reward = data.wallet.optInt("battle") + data.wallet.optInt("promo")
                                     val price = p.optInt("points")
+                                    val coupon = data.cards.optJSONArray("inventory").objects().firstOrNull { it.optInt("code")==14 && it.optString("state")=="owned" }
+                                    if(coupon!=null) {
+                                        val discount=minOf(price/10,30)
+                                        val payable=price-discount
+                                        val principal=(payable-reward).coerceAtLeast(0)
+                                        OutlinedButton(enabled=canAct && principal<=data.wallet.optInt("heart"),onClick={
+                                            propose("/shop/exchange",JSONObject().put("prize_id",p.optString("id")).put("use_heart",principal>0)
+                                                .put("expected_price",payable).put("expected_heart",principal).put("discount_card_id",coupon.optString("id")),
+                                                "使用商城优惠卡：原价 $price，优惠 $discount，实付 $payable 积分，其中本金 $principal 积分。确认后预留卡片，取消订单返还。")
+                                        }){Text("用优惠卡 · $payable 积分")}
+                                    }
                                     Button(enabled = canAct && reward >= price, onClick = {
                                         propose("/shop/exchange", JSONObject().put("prize_id",p.optString("id")).put("use_heart",false).put("expected_price",price).put("expected_heart",0), "兑换 " + p.optString("name") + "，消耗 " + price + " 奖励积分")
                                     }) { Text("奖励积分兑换") }
@@ -464,7 +475,8 @@ private fun WishPlanet() {
                             item { Text("已获得的道具"); TextButton(onClick={tab=12}){Text("开启道具推荐转盘")} }
                             items(data.cards.optJSONArray("inventory").objects()) { card ->
                                 Panel { Text(catalog[card.optInt("code")]?.optString("name") ?: "道具")
-                                    Text(card.optString("state")) }
+                                    Text(card.optString("state"))
+                                    if(card.optInt("code")==15) Text("任务：淘汰 "+card.optInt("task_kills")+" · 排名≤"+card.optInt("task_rank")+" · 奖励最多 "+card.optInt("task_reward")+" 积分") }
                             }
                             item { Text("基础道具 · 23张", fontWeight = FontWeight.Bold) }
                             items(catalog.values.toList().sortedBy { it.optInt("code") }) { card ->
@@ -480,6 +492,7 @@ private fun WishPlanet() {
                                         } else {
                                             Text(when(card.optString("availability")) {
                                                 "free_action" -> "免费休战"
+                                                "drop_only" -> "免费里程碑掉落"
                                                 else -> "尚未开放"
                                             })
                                         }
