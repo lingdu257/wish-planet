@@ -6,6 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,7 +58,8 @@ private data class Snapshot(
     val offers: JSONArray,
     val vault: JSONArray,
     val messages: JSONObject,
-    val spin: JSONObject
+    val spin: JSONObject,
+    val accounts: JSONArray
 ) {
     val admin get() = wallet.has("budget")
 }
@@ -98,18 +101,27 @@ private class ReadApi(base: String, private val token: String) {
         } finally { c.disconnect() }
     }
     suspend fun load(): Snapshot = withContext(Dispatchers.IO) {
-        Snapshot(JSONObject(get("/wallet")), JSONObject(get("/rules")),
+        val wallet=JSONObject(get("/wallet"))
+        Snapshot(wallet, JSONObject(get("/rules")),
             JSONObject(get("/progress")), JSONArray(get("/orders")),
             JSONObject(get("/game/cards")), JSONArray(get("/draws")),
             JSONArray(get("/fees")), JSONArray(get("/refunds")), JSONArray(get("/game/plans")),
-            JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")), JSONObject(get("/messages")), JSONObject(get("/spin")))
+            JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")), JSONObject(get("/messages")), JSONObject(get("/spin")),
+            if(wallet.has("budget")) JSONArray(get("/admin/accounts")) else JSONArray())
     }
 }
 
 @Composable
 private fun WishPlanet() {
-    var base by remember { mutableStateOf("") }
-    var token by remember { mutableStateOf("") } // role login code
+    val base = API_ROOT
+    var token by remember { mutableStateOf("") } // administrator bootstrap only
+    var phone by remember { mutableStateOf("") }
+    var nickname by remember { mutableStateOf("") }
+    var adminMode by remember { mutableStateOf(false) }
+    var account by remember { mutableStateOf<LocalAccount?>(null) }
+    var waitingPair by remember { mutableStateOf(false) }
+    var initialized by remember { mutableStateOf(false) }
+    var vaultError by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf("") }
     var snapshot by remember { mutableStateOf<Snapshot?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -117,6 +129,7 @@ private fun WishPlanet() {
     var tab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
+    val accountVault=remember(context){AccountVault(context)}
     var pending by remember { mutableStateOf<PendingAction?>(null) }
     var confirmation by remember { mutableStateOf<PendingAction?>(null) }
     var notice by remember { mutableStateOf("") }
@@ -129,7 +142,7 @@ private fun WishPlanet() {
         val address = base
         if (session.isBlank()) { error = "请先重新登录，原请求仍保留。"; return }
         val credential = session
-        val loginCode = token
+        val loginCode = account?.identity ?: return
         pending = action
         confirmation = null
         busy = true
@@ -185,8 +198,49 @@ private fun WishPlanet() {
         error = ""
         scope.launch {
             try {
-                if(session.isBlank()) session = loginSession(base, token)
-                val store = ActionStore(context, base, token)
+                var local=account
+                if(local==null) {
+                    local=if(adminMode) {
+                        require(token.length>=32)
+                        LocalAccount("","",token.trim(),admin=true)
+                    } else {
+                        require(validPhone(phone)&&nickname.trim().length in 1..24)
+                        LocalAccount(normalizePhone(phone),nickname.trim(),newDeviceSecret())
+                    }
+                    val created=local!!
+                    withContext(Dispatchers.IO){accountVault.save(created)}
+                    account=created
+                    token=""
+                }
+                val identity=local!!
+                if(session.isBlank()) {
+                    if(identity.admin) {
+                        val reply=sendAction(base,identity.secret,PendingAction("/auth/login","{}","管理员登录"))
+                        if(reply !is ActionReply.Success || reply.value.optString("role")!="admin") error("管理员身份未确认")
+                        session=reply.value.getString("token")
+                    } else {
+                        val body=JSONObject().put("phone",identity.phone)
+                        val path=if(identity.enrolled) "/auth/device-login" else "/auth/register"
+                        if(!identity.enrolled) body.put("nickname",identity.nickname)
+                        val reply=sendAction(base,identity.secret,PendingAction(path,body.toString(),"手机号注册或登录"))
+                        if(reply !is ActionReply.Success) error("账户未确认")
+                        val status=reply.value.optString("state")
+                        require(status in listOf("pending","active"))
+                        val saved=identity.copy(enrolled=true,auto=true)
+                        withContext(Dispatchers.IO){accountVault.save(saved)}
+                        account=saved
+                        waitingPair=status=="pending"
+                        if(waitingPair){snapshot=null;notice="注册成功，等待管理员首次关联。";return@launch}
+                        require(reply.value.optString("role")=="player")
+                        session=reply.value.getString("token")
+                    }
+                    require(session.startsWith("wp_")&&session.length>=40)
+                }
+                val active=identity.copy(enrolled=true,auto=true)
+                withContext(Dispatchers.IO){accountVault.save(active)}
+                account=active
+                waitingPair=false
+                val store = ActionStore(context, base, active.identity)
                 val (stored, receipt) = withContext(Dispatchers.IO) { store.read() to store.lastReceipt() }
                 pending = stored
                 if (receipt.isNotBlank()) notice = "最近回执：" + receipt
@@ -194,7 +248,7 @@ private fun WishPlanet() {
             }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: SessionRequired) { session = ""; snapshot = null; error = "会话已失效，请重新登录。" }
-            catch (_: Exception) { snapshot = null; error = "连接未成功，请检查 HTTPS 地址、登录码及服务器状态。" }
+            catch (_: Exception) { snapshot = null; error = "暂未连接成功，请检查网络或联系管理员。原注册凭据保留，可重试。" }
             finally { busy = false }
         }
     }
@@ -208,15 +262,33 @@ private fun WishPlanet() {
                 val confirmed=active.isBlank() || logoutSession(address,active)
                 error=if(confirmed) "" else "本机已退出，服务端会话撤销未确认；重新登录会使旧会话失效。"
             } finally {
-                pending=null; confirmation=null; snapshot=null; token=""; session=""; tab=0; notice=""; busy=false
+                pending=null; confirmation=null; snapshot=null; token=""; session=""; tab=0; notice=""; waitingPair=false
+                try {
+                    account?.let { old ->
+                        if(old.admin){withContext(Dispatchers.IO){accountVault.clearAdmin()};account=null;adminMode=false}
+                        else {val paused=old.copy(auto=false);withContext(Dispatchers.IO){accountVault.save(paused)};account=paused}
+                    }
+                } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){vaultError=true;error="本机登录记录处理失败，请联系管理员。"}
+                finally{busy=false}
             }
         }
+    }
+    LaunchedEffect(Unit) {
+        try {
+            val saved=withContext(Dispatchers.IO){accountVault.read()}
+            account=saved
+            if(saved!=null){adminMode=saved.admin;phone=saved.phone;nickname=saved.nickname}
+            initialized=true
+            if(saved?.auto==true)refresh()
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){vaultError=true;initialized=true;error="无法读取本机安全登录记录，请联系管理员；不会自动覆盖原凭据。"}
     }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发版 · RC14", color = MaterialTheme.colorScheme.secondary)
+            Text("原生安卓开发版 · RC15", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -238,15 +310,35 @@ private fun WishPlanet() {
             val data = snapshot
             if (data == null) {
                 Panel {
-                    Text("登录心愿乐园", fontWeight = FontWeight.Bold)
-                    Text("使用各自的独立登录码。角色由服务端验证，登录码和会话凭据只保存在运行内存中。")
-                    OutlinedTextField(base, { base = it; session = "" }, label = { Text("HTTPS API 地址") },
-                        singleLine = true, enabled = !busy && pending == null, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(token, { token = it; session = "" }, label = { Text("角色登录码") },
-                        singleLine = true, enabled = !busy && pending == null, visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth())
-                    Button(onClick = { refresh() }, enabled = !busy && base.isNotBlank() && token.length >= 32,
-                        modifier = Modifier.fillMaxWidth()) { Text(if (busy) "正在连接…" else if(session.isBlank()) "登录" else "重新读取") }
+                    Text(if(adminMode) "管理员入口" else "欢迎来到心愿乐园",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    val saved=account
+                    if(saved!=null) {
+                        Text(if(saved.admin) "管理员安全登录" else saved.nickname)
+                        if(!saved.admin) Text("账号："+saved.phone)
+                        if(waitingPair) Text("注册成功 · 等待管理员首次关联")
+                        else Text("已保存本机安全凭据，无需重复输入。")
+                    } else if(adminMode) {
+                        Text("管理员首次使用专属凭据，之后本机自动登录。")
+                        OutlinedTextField(token,{token=it},label={Text("管理员凭据")},singleLine=true,
+                            enabled=initialized&&!busy&&!vaultError,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+                    } else {
+                        Text("只填手机号和昵称，不发送短信。")
+                        OutlinedTextField(phone,{phone=it.take(32)},label={Text("手机号")},singleLine=true,
+                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),enabled=initialized&&!busy&&!vaultError,
+                            modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(nickname,{nickname=it.take(24)},label={Text("昵称")},singleLine=true,
+                            enabled=initialized&&!busy&&!vaultError,modifier=Modifier.fillMaxWidth())
+                        Text("手机号与昵称仅用于账号识别和管理员关联，不向其他用户公开。手机号未经短信验证；首次关联后自动登录。",style=MaterialTheme.typography.bodySmall)
+                    }
+                    val ready=saved!=null||(if(adminMode) token.trim().length>=32 else validPhone(phone)&&nickname.trim().isNotEmpty())
+                    Button(onClick={refresh()},enabled=initialized&&!vaultError&&!busy&&ready,modifier=Modifier.fillMaxWidth()){
+                        Text(if(busy) "正在连接…" else if(waitingPair) "检查关联状态" else if(saved!=null||adminMode) "登录" else "注册并登录")
+                    }
+                    if(saved==null) TextButton(enabled=initialized&&!busy&&!vaultError,onClick={adminMode=!adminMode;token=""}){
+                        Text(if(adminMode) "返回普通注册" else "管理员入口")
+                    }
+                    else if(saved.admin) TextButton(enabled=!busy,onClick={disconnect()}){Text("清除本机管理员登录并重新设置")}
+                    if(!adminMode) Text("换手机或清除应用数据后需联系管理员恢复账户。",style=MaterialTheme.typography.bodySmall)
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("战绩采用手动录入，无需提交截图。真实交易以服务器确认结果为准。")
@@ -258,7 +350,7 @@ private fun WishPlanet() {
                     TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘")
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘") + if(data.admin) listOf("用户") else emptyList()
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
@@ -468,6 +560,28 @@ private fun WishPlanet() {
                             if(results.isEmpty()) item { Text("暂无结算转盘记录") }
                             items(results,key={"spin-"+it.optString("match_id")}) { record ->
                                 SpinRecord(record,data.admin,canAct,::propose)
+                            }
+                        }
+                        12 -> {
+                            if(data.admin) {
+                                val profiles=data.accounts.objects()
+                                val bound=profiles.any{it.optString("state")=="active"}
+                                item { Panel {
+                                    Text("注册用户",fontWeight=FontWeight.Bold)
+                                    Text("仅管理员可见手机号与昵称。现有私人账本只关联一个陪玩账号；确认身份后再关联。")
+                                } }
+                                if(profiles.isEmpty()) item { Text("暂无注册用户") }
+                                items(profiles,key={it.optString("phone")}) { row ->
+                                    Panel {
+                                        Text(row.optString("nickname"),fontWeight=FontWeight.Bold)
+                                        Text(row.optString("phone"))
+                                        Text(if(row.optString("state")=="active") "已关联" else "已注册 · 未关联")
+                                        if(!bound&&row.optString("state")=="pending") Button(enabled=canAct,onClick={
+                                            propose("/admin/accounts/activate",JSONObject().put("phone",row.optString("phone")),
+                                                "确认将现有私人账本关联给 "+row.optString("nickname")+"（"+row.optString("phone")+"）。仅关联一次，请确认本人。")
+                                        }){Text("确认关联")}
+                                    }
+                                }
                             }
                         }
                     }
