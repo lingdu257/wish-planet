@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS game_card_tasks(card_id TEXT PRIMARY KEY REFERENCES g
 CREATE TABLE IF NOT EXISTS game_reward_tasks(id TEXT PRIMARY KEY, source_match TEXT NOT NULL, source_kind TEXT NOT NULL, source_card TEXT NOT NULL UNIQUE REFERENCES game_cards(id), tier INTEGER NOT NULL CHECK(tier BETWEEN 1 AND 6), state TEXT NOT NULL, match_id TEXT UNIQUE, rerolled INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL, UNIQUE(source_match,source_kind));
 CREATE UNIQUE INDEX IF NOT EXISTS game_one_pending_reward_task ON game_reward_tasks((1)) WHERE state IN ('ready','reserved');
 CREATE TABLE IF NOT EXISTS game_task_changes(target_id TEXT PRIMARY KEY, card_id TEXT NOT NULL UNIQUE, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS game_rare_claims(code INTEGER PRIMARY KEY, card_id TEXT NOT NULL UNIQUE REFERENCES game_cards(id), created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS game_drops(week TEXT, event TEXT, card_id TEXT REFERENCES game_cards(id), PRIMARY KEY(week,event));
 CREATE TABLE IF NOT EXISTS game_progress(id INTEGER PRIMARY KEY CHECK(id=1), streak INTEGER NOT NULL DEFAULT 0);
 INSERT OR IGNORE INTO game_progress(id,streak) VALUES(1,0);
@@ -24,6 +25,7 @@ SHIELDS = {1:5, 2:10, 3:15, 4:25}
 BOOSTS = {9:1, 10:2, 11:0}
 SOCIAL = {16,17,18,19,20,21,22}
 ACTIVE = set(SHIELDS) | set(BOOSTS) | SOCIAL | {5,6,7,8,12,13,14,15,23}
+RARE_MILESTONES = {24:10,25:20,29:50,31:100}
 PENALTIES = {1:2,2:5,3:10,4:15}
 VAULT_LEVEL = {2:'N',3:'R',4:'SR'}
 VAULT_GOALS = {'N':(6,100),'R':(8,5),'SR':(10,3),'SSR':(12,1)}
@@ -35,7 +37,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
     def count_owned(c, code=None):
         return get(c,"SELECT COUNT(*) FROM game_cards WHERE state IN ('owned','reserved')"+(' AND code=?' if code else ''), (code,) if code else ())[0]
     def issue(c,code,source):
-        if count_owned(c)>=12 or count_owned(c,code)>=3: return None
+        if count_owned(c)>=12 or count_owned(c,code)>=(1 if code>=24 else 3): return None
         _,week=periods()
         if code in BOOSTS and get(c,'SELECT COUNT(*) FROM game_cards WHERE code IN (9,10,11) AND week=?',(week,))[0]>=3: return None
         ident=uuid4().hex
@@ -59,7 +61,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
         bonus=0; result={'contract_bonus':0,'card_bonus':0,'streak_bonus':0,'drops':[]}
         streak=get(c,'SELECT streak FROM game_progress WHERE id=1')[0]
         card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='reserved' AND match_id=?",(plan['card_id'],body.match_id)) if plan and plan['card_id'] else None
-        guarded=bool(card and card['code']==12 and body.rank!=1 and streak>0)
+        guarded=bool(card and card['code'] in (12,25) and body.rank!=1 and streak>0)
         next_streak=min(10,streak+1) if body.rank==1 else (streak if guarded else 0)
         streak_bonus=rules['streak'][next_streak]-rules['streak'][streak] if body.rank==1 else 0
         c.execute('UPDATE game_progress SET streak=? WHERE id=1',(next_streak,))
@@ -105,7 +107,13 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                     result['card_bonus']=benefit
                     if benefit: bonus+=task['reward']
                     release(c,card['id'],consume=benefit>0)
-                elif code==12:
+                elif code==24:
+                    b=min(body.kills,15)
+                    benefit=cap(c,base+bonus+b,True)-cap(c,base+bonus,True)
+                    result['card_bonus']=benefit
+                    if benefit: bonus+=b
+                    release(c,card['id'],consume=benefit>0)
+                elif code in (12,25):
                     result['streak_guard_used']=guarded
                     release(c,card['id'],consume=guarded)
                 elif code==13:
@@ -130,6 +138,8 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
         return bonus,result
     class Buy(BaseModel):
         code:int=Field(ge=1,le=23,strict=True)
+    class RareClaim(BaseModel):
+        code:int=Field(ge=24,le=31,strict=True)
     class Plan(BaseModel):
         match_id:str=Field(min_length=8,max_length=128)
         tier:int=Field(default=0,ge=0,le=6,strict=True)
@@ -154,7 +164,23 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
     @app.get('/game/cards')
     def cards(role=Depends(auth)):
         with tx() as c:
-            return {'catalog':[dict(card,code=i,purchasable=i in ACTIVE and i not in (15,23)) for i,card in enumerate(rules['cards'],1)],'inventory':[dict(r) for r in c.execute('SELECT game_cards.*, game_card_tasks.reward AS task_reward, game_card_tasks.kills AS task_kills, game_card_tasks.rank AS task_rank, EXISTS(SELECT 1 FROM game_task_changes WHERE target_id=game_cards.id) AS task_changed FROM game_cards LEFT JOIN game_card_tasks ON game_card_tasks.card_id=game_cards.id ORDER BY game_cards.rowid DESC')],'rest_free':True,'reward_tasks':[dict(row,goal=rules['contracts'][row['tier']-1]) for row in c.execute('SELECT * FROM game_reward_tasks ORDER BY rowid DESC LIMIT 200')]}
+            played=get(c,'SELECT COUNT(*) FROM matches')[0]
+            claimed={row['code'] for row in c.execute('SELECT code FROM game_rare_claims')}
+            rare=[dict(item,code=i,required_matches=RARE_MILESTONES.get(i),played=played,claimed=i in claimed,claimable=i in RARE_MILESTONES and played>=RARE_MILESTONES[i] and i not in claimed and count_owned(c)<12 and count_owned(c,i)==0) for i,item in enumerate(rules['rare_cards'],24)]
+            return {'rare_catalog':rare,'catalog':[dict(card,code=i,purchasable=i in ACTIVE and i not in (15,23)) for i,card in enumerate(rules['cards'],1)],'inventory':[dict(r) for r in c.execute('SELECT game_cards.*, game_card_tasks.reward AS task_reward, game_card_tasks.kills AS task_kills, game_card_tasks.rank AS task_rank, EXISTS(SELECT 1 FROM game_task_changes WHERE target_id=game_cards.id) AS task_changed FROM game_cards LEFT JOIN game_card_tasks ON game_card_tasks.card_id=game_cards.id ORDER BY game_cards.rowid DESC')],'rest_free':True,'reward_tasks':[dict(row,goal=rules['contracts'][row['tier']-1]) for row in c.execute('SELECT * FROM game_reward_tasks ORDER BY rowid DESC LIMIT 200')]}
+    @app.post('/game/cards/rare-claim')
+    def rare_claim(body:RareClaim,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player')
+        def f(c):
+            goal=RARE_MILESTONES.get(body.code)
+            if goal is None: fail(409,'rare card not available')
+            if get(c,'SELECT COUNT(*) FROM matches')[0]<goal: fail(409,'milestone not reached')
+            if get(c,'SELECT 1 FROM game_rare_claims WHERE code=?',(body.code,)): fail(409,'milestone already claimed')
+            ident=issue(c,body.code,'rare_milestone')
+            if not ident: fail(409,'inventory full; claim remains available')
+            c.execute('INSERT INTO game_rare_claims VALUES(?,?,?)',(body.code,ident,now().isoformat()))
+            return {'card_id':ident,'code':body.code,'wallet':public_wallet(c)}
+        return once(role,key,{'op':'rare_claim',**body.model_dump()},f)
     @app.post('/game/cards/buy')
     def buy(body:Buy,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         permit(role,'player')
@@ -238,6 +264,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                 card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='owned'",(body.card_id,))
                 if not card: fail(409,'card unavailable')
                 if card['code'] in (5,6,7,8): fail(409,'use this card from reward task page')
+                if card['code'] not in ACTIVE and card['code'] not in (24,25): fail(409,'card cannot be equipped for a match')
                 if card['code']==14: fail(409,'shop card cannot be equipped for a match')
                 if card['code']==15 and (body.tier or body.vault_id): fail(409,'choose the card task instead of another goal')
                 if card['code']==13 and not body.vault_id: fail(409,'collection recovery required for this card')
