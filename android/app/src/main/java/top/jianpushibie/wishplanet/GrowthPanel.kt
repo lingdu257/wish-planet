@@ -19,8 +19,9 @@ import org.json.JSONObject
 private fun JSONArray?.growthRows(): List<JSONObject> =
     if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
+// All visual stages are derived from the server snapshot; this panel never mutates balances.
 @Composable
-// All visual stages are derived from the server snapshot; this panel never mutates balances.\ninternal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
+internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
     var section by remember { mutableIntStateOf(0) }
     val honor = progress.optJSONObject("honor") ?: JSONObject()
     val stats = progress.optJSONObject("stats") ?: JSONObject()
