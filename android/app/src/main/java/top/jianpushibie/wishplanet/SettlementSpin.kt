@@ -1,0 +1,122 @@
+package top.jianpushibie.wishplanet
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import org.json.JSONObject
+import org.json.JSONArray
+
+private fun JSONArray?.spinRows(): List<JSONObject> =
+    if(this==null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+private val truthQuestions=listOf(
+    "你最喜欢吃什么东西？","你最喜欢什么颜色？","你喜欢猫还是狗？","最近有什么开心的事情？",
+    "你最喜欢哪个季节？","你平时最喜欢喝什么？","你最想去哪里旅游？","你有什么奇怪的小习惯？",
+    "你喜欢惊喜还是提前安排？","你最喜欢收到什么礼物？",
+    "你对我的第一印象是什么？","你最喜欢我们游戏中的哪个瞬间？","你觉得我有什么优点？",
+    "你觉得我有哪些需要改进的地方？","如果一起出去玩，你想去哪里？","你最喜欢怎样度过休息日？",
+    "哪种聊天方式最让你舒服？","你喜欢热闹还是安静？","什么事情最容易让你开心？","你希望别人怎么关心你？",
+    "你觉得自己是什么性格？","你最看重朋友的什么品质？","你觉得信任是怎么建立的？",
+    "你不开心时喜欢独处还是聊天？","你有什么特别想实现的愿望？","你觉得自己的最大优点是什么？",
+    "你希望未来过怎样的生活？","你最不能接受哪种相处方式？","你遇到压力时通常怎么处理？","什么事情会让你觉得被尊重？",
+    "你欣赏什么样的异性？","你更看重外貌还是性格？","你相信一见钟情吗？","你觉得两个人最重要的默契是什么？",
+    "你喜欢怎样表达关心？","你认为理想的约会是什么样的？","你如何看待异地恋？",
+    "你觉得怎样的相处才有安全感？","你认为两个人需要保留独立空间吗？","你觉得认识一个人最好的方式是什么？",
+    "如果可以问我一个问题，你想问什么？","有什么是你希望我了解的？","你对我们目前的相处方式有什么建议？",
+    "如果共同制定一个小目标，你想选什么？","你希望我们游戏时增加什么玩法？","有什么话题是你特别喜欢聊的？",
+    "你最想体验哪一种心愿奖励？","你希望我以后少做什么事情？","你想和我分享什么有趣的经历？",
+    "自由提出一个双方都愿意讨论的问题。"
+)
+private val questionWeights=listOf(25,25,20,20,10)
+private fun chooseQuestion():String {
+    var n=kotlin.random.Random.nextInt(100)
+    var group=0
+    for(i in questionWeights.indices) {
+        n-=questionWeights[i]
+        if(n<0){group=i;break}
+    }
+    return truthQuestions[group*10+kotlin.random.Random.nextInt(10)]
+}
+
+@Composable
+internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
+                                  propose:(String,JSONObject,String)->Unit) {
+    val pending=spin.optInt("pending")
+    val deferred=spin.optInt("deferred_points")
+    Panel {
+        Box(Modifier.fillMaxWidth().background(
+            Brush.linearGradient(listOf(Color(0xFF805DA0),Color(0xFFC58DAA))),RoundedCornerShape(20.dp)
+        ).padding(22.dp)) {
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("幸运结算转盘",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                Text("每局一次 · 免费 · 无空奖",color=Color.White)
+                Text("$pending 次可开启",color=Color.White,style=MaterialTheme.typography.headlineMedium)
+            }
+        }
+        Text("每5局分组随机出现2～3次真心话；每7次提问权随机分配老板5次、陪玩2次。")
+        Text("其余结果随机奖励1～10积分，积分越高越稀有。真心话可免费跳过。")
+        if(!admin) {
+            Button(enabled=enabled&&pending>0,onClick={
+                propose("/spin/claim",JSONObject(),"免费开启最早一局结算转盘；不扣积分。")
+            },modifier=Modifier.fillMaxWidth()){Text("开启免费抽奖")}
+        } else Text("由陪玩端开启抽奖；刷新可查看结果。")
+        if(deferred>0) {
+            Text("待发放积分：$deferred · 超过当日/当周额度的奖励保留。")
+            if(!admin) OutlinedButton(enabled=enabled,onClick={
+                propose("/spin/release",JSONObject(),"领取当前额度允许发放的已中奖积分。")
+            }){Text("领取待发放积分")}
+        }
+        Text("转盘积分独立于战绩额度，每日最多发放30分，每周150分。")
+        Text("普通积分奖不占用单局30分的战绩额度。")
+    }
+}
+
+@Composable
+internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
+                        propose:(String,JSONObject,String)->Unit) {
+    val id=row.optString("match_id")
+    val kind=row.optString("kind")
+    val state=row.optString("state")
+    val asker=row.optString("asker")
+    val canAsk=(admin&&asker=="admin")||(!admin&&asker=="player")
+    var question by remember(id){mutableStateOf("")}
+    Panel {
+        if(kind=="points") {
+            Text("幸运积分 +"+row.optInt("points"),fontWeight=FontWeight.Bold,
+                style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary)
+            Text("已入账 "+row.optInt("credited")+" 分")
+            val remaining=row.optInt("points")-row.optInt("credited")
+            if(remaining>0) Text("待发放 $remaining 分")
+        } else {
+            Text(if(asker=="admin") "真心话 · 老板提问" else "真心话 · 陪玩提问",fontWeight=FontWeight.Bold,
+                style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary)
+            Text(when(state){"completed"->"已结束";"skipped"->"已跳过";else->"自愿交流"})
+            if(state=="revealed"&&id.matches(Regex("[A-Za-z0-9_-]{8,128}"))){
+                Text("可以自由提问，也可以免费更换或跳过；不记录回答，不影响陪玩费或积分。")
+                if(canAsk){
+                    OutlinedButton(enabled=enabled,onClick={question=chooseQuestion()}){Text(if(question.isEmpty()) "随机选题" else "免费换题")}
+                    if(question.isNotEmpty()) Text(question)
+                } else Text("本次由对方提问。")
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(enabled=enabled,onClick={
+                        propose("/spin/$id/finish",JSONObject().put("completed",true),"结束双方自愿的真心话交流。")
+                    }){Text("结束交流")}
+                    OutlinedButton(enabled=enabled,onClick={
+                        propose("/spin/$id/finish",JSONObject().put("completed",false),"免费跳过真心话，不影响积分。")
+                    }){Text("免费跳过")}
+                }
+            }
+        }
+        Text("对局："+id.takeLast(12),style=MaterialTheme.typography.bodySmall)
+    }
+}
