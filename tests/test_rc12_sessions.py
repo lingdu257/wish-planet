@@ -62,3 +62,28 @@ def test_exact_principal_confirmation_and_retry(tmp_path):
     p2=login(c,'player')
     assert c.post('/shop/exchange',headers=h(p2,'exact-confirm-01'),json=exact).json()==result.json()
     assert c.get('/wallet',headers=h(p2)).json()['heart']==100
+
+
+def test_rotated_login_code_invalidates_old_session(tmp_path):
+    path,c=setup(tmp_path); a=login(c,'admin'); p=login(c,'player')
+    c=TestClient(create_app(path,'c'*40,'b'*40,allow_legacy=False))
+    assert c.get('/wallet',headers=h(a)).status_code==401
+    assert c.get('/wallet',headers=h(p)).status_code==200
+    assert c.post('/auth/login',headers=h('a'*40)).status_code==401
+    r=c.post('/auth/login',headers=h('c'*40))
+    assert r.status_code==200 and r.headers['cache-control']=='no-store'
+    assert c.get('/auth/me',headers=h(r.json()['token'])).json()=={'role':'admin'}
+
+
+def test_balance_changes_after_confirmation(tmp_path):
+    _,c=setup(tmp_path); a=login(c,'admin');p=login(c,'player')
+    fid='rc12-fee-0002'
+    assert c.post('/admin/fees',headers=h(a,'bill-key-02'),json={'fee_id':fid,'cents':3000}).status_code==200
+    assert c.post(f'/fees/{fid}/choose',headers=h(p,'choice-key-02'),json={'points':300}).status_code==200
+    assert c.post(f'/admin/fees/{fid}/settle',headers=h(a,'settle-key-02'),json={'expected_points':300,'payment_ref':'external-0002'}).status_code==200
+    expected={'prize_id':'G06','use_heart':True,'expected_price':250,'expected_heart':200}
+    assert c.post('/shop/exchange',headers=h(p,'other-order-01'),json={'prize_id':'G01','use_heart':False,'expected_price':20,'expected_heart':0}).status_code==200
+    before=c.get('/wallet',headers=h(p)).json()
+    assert c.post('/shop/exchange',headers=h(p,'stale-confirm-01'),json=expected).status_code==409
+    assert c.get('/wallet',headers=h(p)).json()==before
+    assert c.post('/shop/exchange',headers=h(p,'new-confirm-01'),json=dict(expected,expected_heart=220)).json()['heart_used']==220
