@@ -594,5 +594,71 @@
     "weekly_points_max": 150,
     "free": true,
     "optional_truth": true
-  }
+  },
+  "rare_cards": [
+    {
+      "id": "R01",
+      "name": "黄金赏金卡",
+      "rarity": "SR",
+      "effect": "下一局额外奖励最多15分",
+      "availability": "preview_only",
+      "paid": false
+    },
+    {
+      "id": "R02",
+      "name": "星光守护卡",
+      "rarity": "SR",
+      "effect": "保护一次连胜",
+      "availability": "preview_only",
+      "paid": false
+    },
+    {
+      "id": "R03",
+      "name": "双重契约卡",
+      "rarity": "SSR",
+      "effect": "同局完成两个奖励契约",
+      "availability": "preview_only",
+      "paid": false
+    },
+    {
+      "id": "R04",
+      "name": "女王特权卡",
+      "rarity": "SSR",
+      "effect": "自选下一局趣味任务",
+      "availability": "preview_only",
+      "paid": false
+    },
+    {
+      "id": "R05",
+      "name": "真心话反转卡",
+      "rarity": "SSR",
+      "effect": "双方自愿时交换本次提问权",
+      "availability": "preview_only",
+      "paid": false
+    },
+    {
+      "id": "R06",
+      "name": "心愿折扣券",
+      "rarity": "SSR",
+      "effect": "商城优惠20%，最多60分",
+      "availability": "preview_only",
+      "paid": false
+    },
+    {
+      "id": "R07",
+      "name": "梦幻宝箱",
+      "rarity": "UR",
+      "effect": "免费抽取一件额外道具",
+      "availability": "preview_only",
+      "paid": false
+    },
+    {
+      "id": "R08",
+      "name": "终极心愿券",
+      "rarity": "UR",
+      "effect": "商城兑换减免100积分",
+      "availability": "preview_only",
+      "paid": false
+    }
+  ]
 }
