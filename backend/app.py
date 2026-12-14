@@ -1,4 +1,4 @@
-"""Wish Planet RC2: single-pair local core. No media collection endpoints."""
+"""Wish Planet RC3: single-pair local core. No media collection endpoints."""
 import hashlib, hmac, json, os, secrets, sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 from fastapi import FastAPI, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
+from . import fees
 
 RULES=json.loads(Path(__file__).with_name('rules.json').read_text())
 PRIZES={p['id']:p for p in RULES['prizes']}
@@ -21,7 +22,7 @@ def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 def create_app(db_path, admin_token, player_token, initial_budget=0):
     if min(len(admin_token),len(player_token))<32 or hmac.compare_digest(admin_token,player_token):
         raise ValueError('distinct tokens of at least 32 characters required')
-    app=FastAPI(title='Wish Planet RC2',version='0.2.0',docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title='Wish Planet RC2',version='0.3.0',docs_url=None,redoc_url=None,openapi_url=None)
     @contextmanager
     def tx():
         c=sqlite3.connect(db_path,timeout=10,isolation_level=None)
@@ -43,6 +44,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
     CREATE UNIQUE INDEX IF NOT EXISTS one_daily ON draws(day) WHERE kind='free';
     CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,prize TEXT,points INTEGER,source TEXT,state TEXT,draw_id TEXT UNIQUE REFERENCES draws(id),created TEXT);
     ''')
+    c.executescript(fees.SCHEMA)
     created=c.execute('INSERT OR IGNORE INTO wallet VALUES(1,0,50,0,?,0)',(initial_budget,)).rowcount
     if created:
         d,w=periods(); c.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?)',(uuid4().hex,d,w,'welcome',0,50,0,RULES['version'],'initial-welcome'))
@@ -113,11 +115,14 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
         def valid(self):
             if len(set(self.prize_ids))!=len(self.prize_ids) or any(i not in PRIZES for i in self.prize_ids): raise ValueError('unique known prize IDs required')
             return self
-    class Prize(BaseModel): prize_id:str
+    class Prize(BaseModel):
+        prize_id:str
+        use_heart:bool=False
     class Resolution(BaseModel): accept:bool
     class Funding(BaseModel): points:int=Field(gt=0,le=1000000)
+    allocate_principal=fees.register(app,auth,permit,tx,once,wallet,public_wallet,change,fail,periods,now)
     @app.get('/health')
-    def health(): return {'status':'ok','version':'0.2.0'}
+    def health(): return {'status':'ok','version':'0.3.0'}
     @app.get('/rules')
     def rules(role=Depends(auth)): return RULES
     @app.get('/wallet')
@@ -152,10 +157,12 @@ def create_app(db_path, admin_token, player_token, initial_budget=0):
         if body.prize_id not in PRIZES: fail(404,'unknown prize')
         p=PRIZES[body.prize_id]
         def f(c):
-            w=wallet(c); price=p['points']; promo=min(w['promo'],price); battle=price-promo
-            if w['battle']<battle: fail(409,'insufficient reward points')
-            reserve(c,price); oid=order(c,p,'exchange'); change(c,'exchange',oid,battle=-battle,promo=-promo)
-            return {'order_id':oid,'wallet':public_wallet(c)}
+            w=wallet(c); price=p['points']; promo=min(w['promo'],price); battle=min(w['battle'],price-promo); heart=price-promo-battle
+            if heart and (not body.use_heart or w['heart']<heart): fail(409,'insufficient points or principal not authorized')
+            reserve(c,price-heart); oid=order(c,p,'exchange'); bonus=allocate_principal(c,heart,True) if heart else 0
+            change(c,'exchange',oid,battle=-battle,promo=-promo,heart=-heart)
+            if bonus: change(c,'fee_bonus',oid,promo=bonus)
+            return {'order_id':oid,'wallet':public_wallet(c),'heart_used':heart,'bonus_released':bonus}
         return once(role,key,{'op':'exchange',**body.model_dump()},f)
     @app.post('/draw/free')
     def free(key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
