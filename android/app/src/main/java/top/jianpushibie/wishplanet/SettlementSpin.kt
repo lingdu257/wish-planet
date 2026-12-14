@@ -116,6 +116,22 @@ internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
                 style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary)
             Text(when(state){"completed"->"已结束";"skipped"->"已跳过";else->"自愿交流"})
             if(state=="revealed"&&id.matches(Regex("[A-Za-z0-9_-]{8,128}"))){
+                val reversal=row.optString("reversal_state")
+                val reverseCard=row.optString("reversal_card_id")
+                if(reversal=="pending"){
+                    Text("本轮提问权交换邀请")
+                    if(admin) Button(enabled=enabled,onClick={
+                        propose("/spin/$id/reverse",JSONObject().put("action","accept"),"双方同意交换本轮提问权，使用反转卡。")
+                    }){Text("同意交换")}
+                    TextButton(enabled=enabled,onClick={
+                        propose("/spin/$id/reverse",JSONObject().put("action","decline"),"取消本轮交换，返还道具。")
+                    }){Text(if(admin)"不交换" else "撤回邀请")}
+                } else if(reversal=="accepted") Text("已交换本轮提问权")
+                else if(!admin && question<0 && reverseCard.isNotBlank() && reversal.isBlank()){
+                    OutlinedButton(enabled=enabled,onClick={
+                        propose("/spin/$id/reverse",JSONObject().put("action","request").put("card_id",reverseCard),"邀请对方交换本轮提问权，对方同意才消耗卡片。")
+                    }){Text("使用真心话反转卡")}
+                }
                 if(question in truthQuestions.indices) {
                     Text(if(row.optString("mode")=="designated") "管理员指定" else "随机选题")
                     Text(truthQuestions[question],style=MaterialTheme.typography.titleMedium)
