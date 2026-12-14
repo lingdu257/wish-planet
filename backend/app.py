@@ -39,6 +39,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     c=sqlite3.connect(db_path)
     c.executescript('''PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS wallet(id INTEGER PRIMARY KEY CHECK(id=1), battle INTEGER NOT NULL CHECK(battle>=0), promo INTEGER NOT NULL CHECK(promo>=0), heart INTEGER NOT NULL CHECK(heart>=0), budget INTEGER NOT NULL CHECK(budget>=0), misses INTEGER NOT NULL CHECK(misses BETWEEN 0 AND 6));
+    CREATE TABLE IF NOT EXISTS budget_ledger(id TEXT PRIMARY KEY, day TEXT NOT NULL, week TEXT NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, ref TEXT NOT NULL, created TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS operations(role TEXT,key TEXT,fingerprint TEXT,response TEXT,PRIMARY KEY(role,key));
     CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,day TEXT,week TEXT,kind TEXT,battle INTEGER,promo INTEGER,heart INTEGER,rule TEXT,ref TEXT);
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, day TEXT, week TEXT,earned INTEGER NOT NULL,detail TEXT);
@@ -57,6 +58,10 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     created=c.execute('INSERT OR IGNORE INTO wallet VALUES(1,0,50,0,?,0)',(initial_budget,)).rowcount
     if created:
         d,w=periods(); c.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?)',(uuid4().hex,d,w,'welcome',0,50,0,RULES['version'],'initial-welcome'))
+    if c.execute('SELECT COUNT(*) FROM budget_ledger').fetchone()[0]==0:
+        d,w=periods(); opening=c.execute('SELECT budget FROM wallet WHERE id=1').fetchone()[0]
+        kind='initial_funding' if created else 'migration_opening_balance'
+        c.execute('INSERT INTO budget_ledger VALUES(?,?,?,?,?,?,?)',(uuid4().hex,d,w,kind,opening,'opening-balance',now().isoformat()))
     c.commit(); c.close()
     hashes={r:digest(t) for r,t in [('admin',admin_token),('player',player_token)]}
     auth=sessions.register(app,tx,fail,now,hashes,allow_legacy)
@@ -68,6 +73,14 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     def change(c,kind,ref,battle=0,promo=0,heart=0):
         d,w=periods(); c.execute('UPDATE wallet SET battle=battle+?,promo=promo+?,heart=heart+? WHERE id=1',(battle,promo,heart))
         c.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?,?,?,?)',(uuid4().hex,d,w,kind,battle,promo,heart,RULES['version'],ref))
+    def budget_change(c,kind,ref,amount):
+        if type(amount) is not int: fail(422,'budget amount must be an integer')
+        if amount==0: return wallet(c)['budget']
+        if amount<0 and wallet(c)['budget'] < -amount: fail(409,'reward funding insufficient; budget change rejected')
+        d,w=periods()
+        c.execute('UPDATE wallet SET budget=budget+? WHERE id=1',(amount,))
+        c.execute('INSERT INTO budget_ledger VALUES(?,?,?,?,?,?,?)',(uuid4().hex,d,w,kind,amount,ref,now().isoformat()))
+        return wallet(c)['budget']
     def gross(c,day,week):
         # gross receipts never reset on expenditure; match + free comfort count
         rows=c.execute("SELECT COALESCE(SUM(CASE WHEN day=? THEN battle+promo ELSE 0 END),0),COALESCE(SUM(battle+promo),0) FROM ledger WHERE week=? AND kind IN ('match','comfort','achievement')",(day,week)).fetchone()
@@ -87,9 +100,10 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             c.execute('INSERT INTO operations VALUES(?,?,?,?)',(role,key,fp,json.dumps(result,ensure_ascii=False)))
             messages.emit(c,role,body,result,now)
             return result
-    def reserve(c,amount):
+    def reserve(c,amount,kind,ref):
+        if amount<0: fail(500,'invalid negative budget reservation')
         if wallet(c)['budget']<amount: fail(409,'reward funding insufficient; draw or exchange paused')
-        c.execute('UPDATE wallet SET budget=budget-? WHERE id=1',(amount,))
+        budget_change(c,kind,ref,-amount)
     def order(c,p,source,draw_id=None):
         ident=uuid4().hex
         c.execute('INSERT INTO orders VALUES(?,?,?,?,?,?,?)',(ident,p['id'],p['points'],source,'pending',draw_id,now().isoformat()))
@@ -148,11 +162,15 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     @app.get('/ledger')
     def get_ledger(role=Depends(auth)):
         with tx() as c: return [dict(r) for r in c.execute('SELECT * FROM ledger ORDER BY rowid DESC LIMIT 200')]
+    @app.get('/admin/budget-ledger')
+    def get_budget_ledger(role=Depends(auth)):
+        permit(role,'admin')
+        with tx() as c: return [dict(r) for r in c.execute('SELECT * FROM budget_ledger ORDER BY rowid DESC LIMIT 200')]
     @app.post('/admin/fund')
     def fund(body:Funding,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         permit(role,'admin')
         def f(c):
-            c.execute('UPDATE wallet SET budget=budget+? WHERE id=1',(body.points,)); return {'budget':wallet(c)['budget']}
+            budget_change(c,'fund',key,body.points); return {'budget':wallet(c)['budget']}
         return once(role,key,{'op':'fund',**body.model_dump()},f)
     @app.post('/admin/matches')
     def settle(body:Match,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
@@ -183,8 +201,8 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             if heart and (not body.use_heart or w['heart']<heart): fail(409,'insufficient points or principal not authorized')
             if body.expected_price is not None and body.expected_price!=price: fail(409,'price changed; reconfirm')
             if body.expected_heart is not None and body.expected_heart!=heart: fail(409,'principal amount changed; reconfirm')
-            if heart and not allow_legacy and (body.expected_price is None or body.expected_heart is None): fail(409,'confirm exact price and principal amount')
-            reserve(c,price-heart); oid=order(c,p,'exchange')
+            if not allow_legacy and (body.expected_price is None or body.expected_heart is None): fail(409,'confirm exact price and principal amount')
+            oid=order(c,p,'exchange'); reserve(c,price-heart,'exchange_reserve',oid)
             change(c,'exchange',oid,battle=-battle,promo=-promo,heart=-heart)
             return {'order_id':oid,'wallet':public_wallet(c),'heart_used':heart,'bonus_released':0}
         return once(role,key,{'op':'exchange',**body.model_dump(exclude_none=True)},f)
@@ -203,7 +221,8 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             c.execute('UPDATE wallet SET misses=? WHERE id=1',(misses,))
             c.execute('INSERT INTO draws VALUES(?,?,?,?,?,?,?,?)',(did,d,w,'free',p['id'] if p else None,'all','awarded' if p else 'miss',RULES['version']))
             oid=None
-            if p: reserve(c,p['points']);oid=order(c,p,'free',did)
+            if p:
+                oid=order(c,p,'free',did); reserve(c,p['points'],'free_draw_reserve',oid)
             return {'draw_id':did,'prize':p,'order_id':oid,'pity':pity,'comfort':comfort,'misses':misses}
         return once(role,key,{'op':'free'},f)
     @app.post('/draw/custom')
@@ -216,7 +235,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             if wallet(c)['budget']<max(p['points'] for p in selected): fail(409,'selected prize pool not funded')
             p=select_prize(selected,'custom'); did=uuid4().hex
             c.execute('INSERT INTO draws VALUES(?,?,?,?,?,?,?,?)',(did,d,w,'custom',p['id'] if p else None,json.dumps(sorted(body.prize_ids)),'offer' if p else 'miss',RULES['version']))
-            if p: reserve(c,p['points'])
+            if p: reserve(c,p['points'],'custom_draw_reserve',did)
             return {'draw_id':did,'prize':p,'state':'offer' if p else 'miss','claim_price':20 if p else 0}
         return once(role,key,{'op':'custom','ids':sorted(body.prize_ids)},f)
     @app.post('/draw/{draw_id}/resolve')
@@ -237,7 +256,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
                 if wallet(c)['battle']<20: fail(409,'insufficient battle points')
                 change(c,'claim',draw_id,battle=-20);oid=order(c,p,'custom',draw_id);state='awarded'
             else:
-                c.execute('UPDATE wallet SET budget=budget+? WHERE id=1',(p['points'],));state='declined'
+                budget_change(c,'custom_draw_decline',draw_id,p['points']);state='declined'
             c.execute('UPDATE draws SET state=? WHERE id=?',(state,draw_id));return {'state':state,'order_id':oid}
         return once(role,key,{'op':'resolve','id':draw_id,**body.model_dump()},f)
     @app.get('/draws')
@@ -256,7 +275,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             if not original: fail(409,'exchange ledger missing')
             b,p,h=(-original['battle'],-original['promo'],-original['heart'])
             c.execute("UPDATE orders SET state='cancelled' WHERE id=?",(order_id,))
-            c.execute('UPDATE wallet SET budget=budget+? WHERE id=1',(b+p,))
+            budget_change(c,'exchange_cancel',order_id,b+p)
             change(c,'exchange_cancel',order_id,battle=b,promo=p,heart=h)
             return {'state':'cancelled','wallet':public_wallet(c)}
         return once(role,key,{'op':'exchange_cancel','id':order_id},f)
@@ -264,10 +283,13 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     def fulfill(order_id:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         permit(role,'admin')
         def f(c):
-            n=c.execute("UPDATE orders SET state='fulfilled' WHERE id=? AND state='pending'",(order_id,)).rowcount
-            if n!=1: fail(409,'order not pending')
+            order_row=c.execute("SELECT * FROM orders WHERE id=? AND state='pending'",(order_id,)).fetchone()
+            if order_row is None: fail(409,'order not pending')
             original=c.execute("SELECT heart FROM ledger WHERE kind='exchange' AND ref=?",(order_id,)).fetchone()
+            if order_row['source']=='exchange' and original is None: fail(409,'exchange ledger missing; reconcile before fulfillment')
             bonus=allocate_principal(c,-original['heart'],True) if original and original['heart']<0 else 0
+            n=c.execute("UPDATE orders SET state='fulfilled' WHERE id=? AND state='pending'",(order_id,)).rowcount
+            if n!=1: fail(409,'order state changed; retry after refresh')
             if bonus: change(c,'fee_bonus',order_id,promo=bonus)
             return {'state':'fulfilled','order_id':order_id,'bonus_released':bonus}
         return once(role,key,{'op':'fulfill','id':order_id},f)
