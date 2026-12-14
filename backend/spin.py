@@ -69,10 +69,10 @@ def register(app,auth,permit,tx,once,fail,change,periods):
         return once(role,key,{'op':'truth_preset',**body.model_dump()},f)
     @app.post('/spin/{match_id}/topic')
     def topic(match_id:str,body:Topic,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
-        permit(role,'player')
         def f(c):
-            row=c.execute("SELECT kind,state FROM match_spins WHERE match_id=?",(match_id,)).fetchone()
+            row=c.execute("SELECT kind,state,asker FROM match_spins WHERE match_id=?",(match_id,)).fetchone()
             if not row or row['kind']!='truth' or row['state']!='revealed': fail(409,'truth invitation not open')
+            if role!=row['asker']: fail(403,'only the assigned asker may choose or replace the topic')
             c.execute('INSERT OR IGNORE INTO truth_topics(match_id) VALUES(?)',(match_id,))
             old=c.execute('SELECT * FROM truth_topics WHERE match_id=?',(match_id,)).fetchone()
             if old['question'] is not None and not body.replace: return spin_record(c,match_id)
