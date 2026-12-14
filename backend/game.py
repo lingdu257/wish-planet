@@ -148,6 +148,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
         return once(role,key,{'op':'game_plan',**body.model_dump()},f)
     @app.post('/game/plans/{match_id}/cancel')
     def cancel(match_id:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
+        permit(role,'player')
         def f(c):
             row=get(c,"SELECT * FROM game_plans WHERE match_id=? AND state='open'",(match_id,))
             if not row: fail(409,'plan not open')
