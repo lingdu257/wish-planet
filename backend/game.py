@@ -34,7 +34,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
     def issue(c,code,source):
         if count_owned(c)>=12 or count_owned(c,code)>=3: return None
         _,week=periods()
-        if code in set(BOOSTS)|{15} and get(c,'SELECT COUNT(*) FROM game_cards WHERE code IN (9,10,11,15) AND week=?',(week,))[0]>=3: return None
+        if code in BOOSTS and get(c,'SELECT COUNT(*) FROM game_cards WHERE code IN (9,10,11) AND week=?',(week,))[0]>=3: return None
         ident=uuid4().hex
         c.execute("INSERT INTO game_cards VALUES(?,?,'owned',?,?,NULL)",(ident,code,week,source))
         if code==15:
