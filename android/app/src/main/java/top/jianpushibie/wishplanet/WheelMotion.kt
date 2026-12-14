@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,7 +29,7 @@ import androidx.compose.ui.unit.dp
 private val wheelColors=listOf(Color(0xFF9571B4),Color(0xFF82AF9A),Color(0xFF84A6C6),Color(0xFFD29AB5),Color(0xFFC9A66B),Color(0xFFAC90CB))
 
 /** Visual animation of a confirmed server result, not a source of award randomness. */
-internal data class WheelOutcome(val labels:List<String>,val index:Int,val title:String,val detail:String,val designated:Boolean=false)
+internal data class WheelOutcome(val labels:List<String>,val index:Int,val title:String,val detail:String,val designated:Boolean=false,val showLegend:Boolean=false)
 
 @Composable
 internal fun WheelGraphic(labels:List<String>,angle:Float,modifier:Modifier=Modifier) {
@@ -83,8 +85,18 @@ internal fun WheelResultDialog(result:WheelOutcome,close:()->Unit) {
             Column(Modifier.animateContentSize(tween(180)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 if(!result.designated) {
                     WheelGraphic(result.labels,rotation.value,Modifier.fillMaxWidth())
-                    Text(if(result.labels.size<=12)result.labels.joinToString(" · ") else "共 "+result.labels.size+" 个选项",style=MaterialTheme.typography.bodySmall)
-                    Text("奖项示意 · 扇区大小不代表概率",style=MaterialTheme.typography.bodySmall)
+                    if(result.showLegend) {
+                        Text("编号对应奖项清单",fontWeight=FontWeight.Bold)
+                        Column(Modifier.fillMaxWidth().heightIn(max=180.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                            result.labels.forEachIndexed { index,label ->
+                                Text((index+1).toString()+". "+label,style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    } else {
+                        Text(if(result.labels.size<=12)result.labels.joinToString(" · ") else "共 "+result.labels.size+" 个选项",style=MaterialTheme.typography.bodySmall)
+                    }
+                    Text("动画仅展示服务器已确定的结果，不参与抽奖，也不代表概率。",style=MaterialTheme.typography.bodySmall)
                 }
                 Text(if(done)result.title else "转盘旋转中",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 if(done)Text(result.detail)
@@ -110,9 +122,26 @@ internal fun outcomeFor(path:String,body:org.json.JSONObject,result:org.json.JSO
             if(result.optString("mode")=="designated")"指定题目" else "随机选题",result.optString("mode")=="designated")
     }
     if(path=="/draw/free"||path=="/draw/custom") {
-        val name=result.optJSONObject("prize")?.optString("name").orEmpty()
-        return WheelOutcome(listOf("奖励","未中"),if(name.isBlank())1 else 0,
-            name.ifBlank{"本次未中"},if(name.isNotBlank()&&path=="/draw/custom")"获得兑换机会，兑换另行确认。" else "以服务器记录为准。")
+        val prizeRows=rules?.optJSONArray("prizes")
+        val byId=(0 until (prizeRows?.length()?:0)).mapNotNull { prizeRows?.optJSONObject(it) }
+            .associateBy { it.optString("id") }
+        val ids=if(path=="/draw/free") byId.keys.sorted() else {
+            val selected=body.optJSONArray("prize_ids")
+            (0 until (selected?.length()?:0)).mapNotNull { selected?.optString(it) }.sorted()
+        }
+        val labels=ids.mapNotNull { byId[it]?.optString("name") } + "未中"
+        val prize=result.optJSONObject("prize")
+        val prizeId=prize?.optString("id").orEmpty()
+        val index=ids.indexOf(prizeId).takeIf { it>=0 } ?: labels.lastIndex
+        val title=prize?.optString("name").orEmpty().ifBlank { "本次未中" }
+        val detail=when {
+            prize==null && path=="/draw/free" -> "未中奖 · 安慰积分 +"+result.optInt("comfort")+" · 连续未中 "+result.optInt("misses")+"/7"
+            prize==null -> "本次未中，不扣除20战绩积分。"
+            path=="/draw/custom" -> "获得兑换机会；确认兑换后扣除20战绩积分，也可以免费放弃。"
+            result.optBoolean("pity") -> "连续未中保底触发，奖励订单已创建。"
+            else -> "中奖订单已创建，可在订单页面查看进度。"
+        }
+        return WheelOutcome(labels.ifEmpty { listOf("奖励","未中") },index.coerceAtLeast(0),title,detail,showLegend=true)
     }
     if(path=="/wheel/recommend") {
         val list=result.optJSONArray("options") ?: return null
