@@ -1,5 +1,5 @@
 {
-  "version": "6.0-rc5",
+  "version": "6.0-rc13",
   "prizes": [
     {
       "id": "G01",
@@ -84,18 +84,18 @@
     {
       "id": "G11",
       "name": "毛绒玩偶",
-      "points": 1000,
+      "points": 880,
       "category": "实物",
-      "free_ppm": 600,
-      "custom_ppm": 3000
+      "free_ppm": 682,
+      "custom_ppm": 3409
     },
     {
       "id": "G12",
       "name": "大型零食礼包",
-      "points": 1200,
+      "points": 980,
       "category": "实物",
-      "free_ppm": 500,
-      "custom_ppm": 2500
+      "free_ppm": 612,
+      "custom_ppm": 3061
     },
     {
       "id": "G13",
@@ -126,24 +126,24 @@
       "name": "线下火锅",
       "points": 1200,
       "category": "体验/自选",
-      "free_ppm": 500,
-      "custom_ppm": 2500
+      "free_ppm": 347,
+      "custom_ppm": 1736
     },
     {
       "id": "G17",
       "name": "猫咖体验",
-      "points": 1500,
+      "points": 680,
       "category": "体验/自选",
-      "free_ppm": 400,
-      "custom_ppm": 2000
+      "free_ppm": 882,
+      "custom_ppm": 4412
     },
     {
       "id": "G18",
       "name": "DIY手工体验",
-      "points": 1800,
+      "points": 980,
       "category": "体验/自选",
-      "free_ppm": 333,
-      "custom_ppm": 1667
+      "free_ppm": 612,
+      "custom_ppm": 3061
     },
     {
       "id": "G19",
@@ -166,104 +166,104 @@
       "name": "逛夜市＋烧烤",
       "points": 1300,
       "category": "体验/自选",
-      "free_ppm": 462,
-      "custom_ppm": 2308
+      "free_ppm": 273,
+      "custom_ppm": 1365
     },
     {
       "id": "G22",
       "name": "治愈快乐计划",
-      "points": 1800,
+      "points": 1480,
       "category": "体验/自选",
-      "free_ppm": 333,
-      "custom_ppm": 1667
+      "free_ppm": 185,
+      "custom_ppm": 925
     },
     {
       "id": "G23",
       "name": "电影＋晚餐",
-      "points": 2000,
+      "points": 1680,
       "category": "体验/自选",
-      "free_ppm": 300,
-      "custom_ppm": 1500
+      "free_ppm": 127,
+      "custom_ppm": 633
     },
     {
       "id": "G24",
       "name": "游乐园体验",
-      "points": 3000,
+      "points": 1880,
       "category": "体验/自选",
-      "free_ppm": 200,
-      "custom_ppm": 1000
+      "free_ppm": 90,
+      "custom_ppm": 451
     },
     {
       "id": "G25",
       "name": "水族馆体验",
-      "points": 3000,
+      "points": 1680,
       "category": "体验/自选",
-      "free_ppm": 200,
-      "custom_ppm": 1000
+      "free_ppm": 127,
+      "custom_ppm": 633
     },
     {
       "id": "G26",
       "name": "蓝色梦境计划",
-      "points": 3500,
+      "points": 1780,
       "category": "体验/自选",
-      "free_ppm": 171,
-      "custom_ppm": 857
+      "free_ppm": 106,
+      "custom_ppm": 532
     },
     {
       "id": "G27",
       "name": "精美心愿礼物",
-      "points": 4000,
+      "points": 1980,
       "category": "实物",
-      "free_ppm": 150,
-      "custom_ppm": 750
+      "free_ppm": 77,
+      "custom_ppm": 386
     },
     {
       "id": "G28",
       "name": "专属快乐一日游",
-      "points": 5000,
+      "points": 2380,
       "category": "体验/自选",
-      "free_ppm": 120,
-      "custom_ppm": 600
+      "free_ppm": 45,
+      "custom_ppm": 223
     },
     {
       "id": "G29",
       "name": "神秘心愿计划",
-      "points": 5000,
+      "points": 2080,
       "category": "体验/自选",
-      "free_ppm": 120,
-      "custom_ppm": 600
+      "free_ppm": 67,
+      "custom_ppm": 333
     },
     {
       "id": "G30",
       "name": "高级心愿礼物",
-      "points": 8000,
+      "points": 2280,
       "category": "实物",
-      "free_ppm": 75,
-      "custom_ppm": 375
+      "free_ppm": 51,
+      "custom_ppm": 253
     },
     {
       "id": "G31",
       "name": "梦幻惊喜礼盒",
-      "points": 10000,
+      "points": 2480,
       "category": "实物",
-      "free_ppm": 60,
-      "custom_ppm": 300
+      "free_ppm": 39,
+      "custom_ppm": 197
     },
     {
       "id": "G32",
       "name": "特别心愿计划",
-      "points": 15000,
+      "points": 2680,
       "category": "体验/自选",
-      "free_ppm": 40,
-      "custom_ppm": 200
+      "free_ppm": 31,
+      "custom_ppm": 156
     },
     {
       "id": "G33",
       "name": "终极心愿奖励",
-      "points": 20000,
+      "points": 2880,
       "category": "实物",
-      "free_ppm": 30,
-      "custom_ppm": 150
+      "free_ppm": 25,
+      "custom_ppm": 126
     }
   ],
   "cards": [
@@ -464,7 +464,8 @@
     "custom_week": 2,
     "free_daily": 1,
     "custom_claim_price": 20,
-    "pity": 7
+    "pity": 7,
+    "reward_max_points": 2880
   },
   "streak": [
     0,
