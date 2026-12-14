@@ -55,7 +55,8 @@ private data class Snapshot(
     val latestMatch: JSONObject,
     val offers: JSONArray,
     val vault: JSONArray,
-    val messages: JSONObject
+    val messages: JSONObject,
+    val spin: JSONObject
 ) {
     val admin get() = wallet.has("budget")
 }
@@ -101,7 +102,7 @@ private class ReadApi(base: String, private val token: String) {
             JSONObject(get("/progress")), JSONArray(get("/orders")),
             JSONObject(get("/game/cards")), JSONArray(get("/draws")),
             JSONArray(get("/fees")), JSONArray(get("/refunds")), JSONArray(get("/game/plans")),
-            JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")), JSONObject(get("/messages")))
+            JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")), JSONObject(get("/messages")), JSONObject(get("/spin")))
     }
 }
 
@@ -149,7 +150,10 @@ private fun WishPlanet() {
                             action.path == "/draw/free" && prize.isBlank() ->
                                 "本次未抽中实物，安慰积分 " + reply.value.optInt("comfort")
                             prize.isNotBlank() -> "服务器返回奖励：$prize"
-                            action.path == "/admin/matches" -> "本局实际入账 " + reply.value.optInt("earned") + " 积分"
+                            action.path == "/spin/claim" && reply.value.optString("kind") == "truth" -> "抽中真心话：" + (if(reply.value.optString("asker")=="admin") "老板提问（可跳过）" else "陪玩提问（可跳过）")
+                            action.path == "/spin/claim" -> "抽中 "+reply.value.optInt("points")+" 积分；本次记录已入账 "+reply.value.optInt("credited")+" 分"
+                            action.path == "/spin/release" -> "已发放 "+reply.value.optInt("released")+" 积分"
+                            action.path == "/admin/matches" -> "本局实际入账 " + reply.value.optInt("earned") + " 积分；已生成免费转盘资格"
                             else -> "已完成：" + action.label
                         }
                         withContext(Dispatchers.IO) { store.finish(action, receipt) }
@@ -212,7 +216,7 @@ private fun WishPlanet() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发版 · RC12", color = MaterialTheme.colorScheme.secondary)
+            Text("原生安卓开发版 · RC14", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -254,12 +258,13 @@ private fun WishPlanet() {
                     TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息")
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘")
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
                 val unread=data.messages.optInt("unread")
                 TextButton(onClick={tab=10},enabled=!busy) { Text(if(unread>0) "消息 · $unread 条未读" else "消息中心") }
+                if(data.spin.optInt("pending")>0) TextButton(onClick={tab=11},enabled=!busy){Text("结算转盘 · "+data.spin.optInt("pending")+"次免费抽奖")}
                 Spacer(Modifier.height(8.dp))
                 val prizes = data.rules.optJSONArray("prizes").objects()
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -455,6 +460,14 @@ private fun WishPlanet() {
                                     }
                                     TextButton(enabled=!busy,onClick={tab=target}){Text("查看"+section)}
                                 }
+                            }
+                        }
+                        11 -> {
+                            item { SettlementSpinHeader(data.spin,data.admin,canAct,::propose) }
+                            val results=data.spin.optJSONArray("history").objects()
+                            if(results.isEmpty()) item { Text("暂无结算转盘记录") }
+                            items(results,key={"spin-"+it.optString("match_id")}) { record ->
+                                SpinRecord(record,data.admin,canAct,::propose)
                             }
                         }
                     }
