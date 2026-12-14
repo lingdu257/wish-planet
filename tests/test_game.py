@@ -182,7 +182,8 @@ def test_free_drop_milestones_issue_expected_card_codes(c):
     second=match(c,2,kills=10,rank=3).json()
     assert [x['code'] for x in second['game']['drops']]==[19]
     match(c,3,kills=1,rank=1)
-    streak=match(c,4,kills=1,rank=1).json()
+    match(c,4,kills=1,rank=1)
+    streak=match(c,5,kills=1,rank=1).json()
     assert [x['code'] for x in streak['game']['drops']]==[3]
     assert len(get(c,'/game/cards')['inventory'])==4
 
