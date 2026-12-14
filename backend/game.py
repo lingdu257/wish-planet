@@ -141,8 +141,8 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                 # Shields stay reserved for the current match's optional settlement.
         _,week=periods()
         events=[('first_match',1)]
+        if body.kills>=10: events.append(('kills_10',19))
         if body.kills>=15: events.append(('kills_15',2))
-        elif body.kills>=10: events.append(('kills_10',19))
         if next_streak>=3: events.append(('streak_3',3))
         if body.kills>=20: events.append(('kills_20',15))
         for event,code in events:
