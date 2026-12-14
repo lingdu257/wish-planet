@@ -98,6 +98,7 @@ def test_unique_fulfilled_foods(c):
 
 
 def test_wish_badge_is_snapshotted_before_later_spending(c):
+    # A badge is a permanent milestone; the live wish percentage may later fall.
     choose(c,prize='G08')
     assert read(c)['wishes'][0]['badges']==[]
     # Three valid matches cross 25% using reward points only.
