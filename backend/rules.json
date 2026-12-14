@@ -544,7 +544,8 @@
     "levels": [
       "N",
       "R",
-      "SR"
+      "SR",
+      "SSR"
     ],
     "max_open": 5,
     "free_release": true,
