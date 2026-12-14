@@ -110,6 +110,20 @@ BEGIN
     VALUES('vault_restored','game_vault',NEW.id,json_object('level',NEW.level,'title',NEW.title));
 END;
 
+CREATE TRIGGER IF NOT EXISTS growth_reward_task_completed
+AFTER UPDATE OF state ON game_reward_tasks WHEN NEW.state='completed' AND OLD.state<>'completed'
+BEGIN
+    INSERT OR IGNORE INTO growth_events(event_type,source_type,source_id,payload)
+    VALUES('reward_task_completed','game_reward_tasks',NEW.id,json_object('tier',NEW.tier,'source_kind',NEW.source_kind));
+END;
+
+CREATE TRIGGER IF NOT EXISTS growth_challenge_completed
+AFTER UPDATE OF state ON game_offers WHEN NEW.state='completed' AND OLD.state<>'completed'
+BEGIN
+    INSERT OR IGNORE INTO growth_events(event_type,source_type,source_id,payload)
+    VALUES('challenge_completed','game_offers',NEW.match_id,json_object('level',NEW.level,'task',NEW.task));
+END;
+
 CREATE TRIGGER IF NOT EXISTS growth_truth_round_completed
 AFTER UPDATE OF state ON match_spins WHEN NEW.kind='truth' AND NEW.state='completed' AND OLD.state<>'completed'
 BEGIN
