@@ -56,7 +56,7 @@ def test_free_draw_uses_absolute_probability_boundaries(tmp_path, monkeypatch, r
     client = make_client(tmp_path / f"free-{roll}.db")
     original_randbelow = module.secrets.randbelow
     monkeypatch.setattr(module.secrets, "randbelow", lambda upper: roll if upper == 1_000_000 else original_randbelow(upper))
-    response = post(client, "/draw/free", "player", f"free-{roll}")
+    response = post(client, "/draw/free", "player", f"free-boundary-{roll}")
     assert response.status_code == 200, response.text
     result = response.json()
     assert (result["prize"]["id"] if result["prize"] else None) == expected
