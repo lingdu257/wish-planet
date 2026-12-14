@@ -10,15 +10,16 @@
 - 仓库：`lingdu257/wish-planet`
 - 当前工作分支：`work/phase-04-cards-challenges-20261214`
 - 阶段04分支基线：`d026fa1117787e01c4f11bcf8ae272980ba3ddf9`
-- 阶段04最新后端/规则提交：`2ee78d932d2eec21511c7492f707351cca84b1d5`  
+- 阶段04最新后端提交：`507bb4eb58e1e5aab85617262de9801406935382`  
+阶段04最新规则配置提交：`441e498f0e22d5c94a79cc6cb89a03d4df6c23a8`  
 - 阶段04最新安卓源码提交：`3fafa2c7c1c8a57c1d37b4958aaffa5b4a393f78`
-- 阶段04最新测试提交：`f28bb26377cbc293f78f37d134318b56baeabc12`
+- 阶段04最新测试提交：`0754cce5d5d3a6c7019e35479083a5544bf5aba5`
 - 阶段04文档/日志提交：
-  - 阶段审计报告：`2633649fedd1266bd9cacae29d763c3c78b7290e`
-  - 工作日志：`0850facbeedfd48198b4dc336c3ed134fe0a932e`
-  - README：`0523cb800581f73ba0d039f73dab579e325f68a2`
+  - 阶段审计报告：`29d4f43f80b627f44f5ed479b632f833d96256b1`
+  - 工作日志：`c0fe956e7e46f4fe656a6cf947170e4b49ef9f6f`
+  - README：`0e9bd501f208e36ce633bde7786b65adae4761a2`
   - 路线图：`51b7ab5e8fb3713ba83ecb1847c7efcb701f320a`
-  - 决策台账：`e69f9e4fc5fbb1bc697e48d7bca6d776a3cdb563`
+  - 决策台账：`724684c15767d0dd33d49367fcdde45f641d9bff`
 - 阶段03已完成分支：`work/phase-03-draw-wheel-audit-20261214`
 - 阶段02已完成分支：`work/phase-02-ledger-audit-20261214`
 - main未合并；不要把开发分支改动直接推送到main。
@@ -54,7 +55,7 @@
 - 契约1～3级rank=100显示“不限排名”。
 - 下一局计划页显示装备道具效果，管理员能查看reserved状态道具。
 - 12号连胜守护卡已开放购买，价格8分；已有连胜且本局未吃鸡时保护一次并消耗，否则返还。
-- 后端全量测试：147 passed、0 failed，最终互动卡留痕Run ID `49326600439`。
+- 后端全量测试：154 passed、0 failed，最终Run ID `49328327081`。
 - Android Kotlin compile-only：BUILD SUCCESSFUL，最新历史互动卡显示Run ID `49326142261`。
 
 ### 当前基础卡状态
