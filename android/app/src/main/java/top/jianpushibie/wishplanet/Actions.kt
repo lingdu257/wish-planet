@@ -45,6 +45,7 @@ internal class ActionStore(context: Context, base: String, token: String) {
 internal sealed interface ActionReply {
     data class Success(val value: JSONObject) : ActionReply
     data class Rejected(val code: Int) : ActionReply
+    data object SessionExpired : ActionReply
     data object Uncertain : ActionReply
 }
 
@@ -84,6 +85,8 @@ internal suspend fun sendAction(base: String, token: String, action: PendingActi
                         JSONObject(b.toString())
                     }
                     ActionReply.Success(result)
+                } else if (status == 401) {
+                    ActionReply.SessionExpired
                 } else if (status in listOf(400, 409, 422)) {
                     ActionReply.Rejected(status)
                 } else ActionReply.Uncertain
@@ -91,3 +94,15 @@ internal suspend fun sendAction(base: String, token: String, action: PendingActi
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { ActionReply.Uncertain }
     }
+
+/** Login codes and issued sessions are kept only in the running process. */
+internal suspend fun loginSession(base: String, code: String): String {
+    val reply=sendAction(base,code,PendingAction("/auth/login","{}","登录"))
+    if(reply !is ActionReply.Success) error("Login not confirmed")
+    val token=reply.value.optString("token")
+    require(token.startsWith("wp_") && token.length>=40 && reply.value.optString("role") in listOf("admin","player"))
+    return token
+}
+
+internal suspend fun logoutSession(base:String, session:String):Boolean =
+    sendAction(base,session,PendingAction("/auth/logout","{}","退出")) is ActionReply.Success
