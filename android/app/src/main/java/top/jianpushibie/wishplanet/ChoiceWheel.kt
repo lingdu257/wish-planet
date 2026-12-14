@@ -99,6 +99,9 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
                         }else if(kind=="card"&&last.optString("label")=="幸运宝箱卡"){
                             Text("先在计划页查看固定任务目标与奖励，再确认装备。")
                             TextButton(onClick={goTo(7)}){Text("前往计划")}
+                        }else if(kind=="card"&&last.optString("label") in listOf("重生卡","特赦卡","改命卡","偷天换日卡")){
+                            Text("在额外奖励任务页面选择适用目标后使用。")
+                            TextButton(onClick={goTo(7)}){Text("前往任务计划")}
                         }else Button(enabled=enabled&&!hasOpenPlan,onClick={
                             val body=JSONObject().put("match_id",UUID.randomUUID().toString()).put("tier",if(kind=="contract")value.toInt() else 0)
                             if(kind=="card")body.put("card_id",value)
