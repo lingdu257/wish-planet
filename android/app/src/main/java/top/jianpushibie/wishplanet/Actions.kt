@@ -33,9 +33,12 @@ internal class ActionStore(context: Context, base: String, token: String) {
             .put("label", action.label).put("key", action.key).toString()).commit())
     }
 
-    fun clear(action: PendingAction) {
+    fun lastReceipt(): String = prefs.getString(slot + "_receipt", "").orEmpty()
+
+    fun finish(action: PendingAction, receipt: String) {
         check(read() == action)
-        check(prefs.edit().remove(slot).commit())
+        // A confirmed reply and removal of the retry record are one durable edit.
+        check(prefs.edit().remove(slot).putString(slot + "_receipt", receipt).commit())
     }
 }
 
@@ -81,7 +84,7 @@ internal suspend fun sendAction(base: String, token: String, action: PendingActi
                         JSONObject(b.toString())
                     }
                     ActionReply.Success(result)
-                } else if (status in listOf(400, 403, 404, 409, 422)) {
+                } else if (status in listOf(400, 409, 422)) {
                     ActionReply.Rejected(status)
                 } else ActionReply.Uncertain
             } finally { c.disconnect() }
