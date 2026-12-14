@@ -183,7 +183,7 @@ private fun WishPlanet() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发版 · RC8", color = MaterialTheme.colorScheme.secondary)
+            Text("原生安卓开发版 · RC9", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -218,7 +218,7 @@ private fun WishPlanet() {
                         modifier = Modifier.fillMaxWidth()) { Text(if (busy) "正在读取…" else "连接并读取") }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("本版支持奖励业务联调和主动照片分享。不会自动读取或上传相册。真实交易以服务器确认结果为准。")
+                Text("战绩采用手动录入，无需提交截图。真实交易以服务器确认结果为准。")
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
@@ -227,7 +227,7 @@ private fun WishPlanet() {
                     TextButton(onClick = { snapshot = null; token = ""; tab = 0; notice = ""; error = "" }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","照片","费用","计划")
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划")
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
@@ -336,7 +336,7 @@ private fun WishPlanet() {
                             } }
                         }
                         5 -> {
-                            if (data.admin) item { MatchEditor(canAct, ::propose) }
+                            if (data.admin) item { MatchEditor(data.plans,canAct, ::propose) }
                             else {
                                 item { DrawEditor(prizes, data.wallet, canAct, ::propose) }
                                 items(data.draws.objects()) { draw ->
@@ -357,8 +357,7 @@ private fun WishPlanet() {
                                 }
                             }
                         }
-                        6 -> item { PhotoSharePage(data.admin, canAct) }
-                        7 -> {
+                        6 -> {
                             item { FeeIntro(data.admin,data.wallet.optInt("heart"),canAct,::propose) }
                             item { Text("陪玩费记录",fontWeight=FontWeight.Bold) }
                             items(data.fees.objects(),key={"fee-"+it.optString("id")}) { fee ->
@@ -369,7 +368,7 @@ private fun WishPlanet() {
                                 RefundRecord(refund,data.admin,canAct,::propose)
                             }
                         }
-                        8 -> {
+                        7 -> {
                             item { GamePlanEditor(data.admin,data.cards,data.plans,data.rules,canAct,::propose) }
                             items(data.plans.objects(),key={"plan-"+it.optString("match_id")}) { plan ->
                                 GamePlanRecord(plan,canAct,::propose)
