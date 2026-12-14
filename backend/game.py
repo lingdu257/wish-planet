@@ -20,7 +20,8 @@ SHIELDS = {1:5, 2:10, 3:15, 4:25}
 BOOSTS = {9:1, 10:2, 11:0}
 SOCIAL = {16,17,18,19,20,21,22}
 STREAK_GUARD = {12}
-ACTIVE = set(SHIELDS) | set(BOOSTS) | STREAK_GUARD | SOCIAL | {23}
+VAULT_DISCOUNT = {13}
+ACTIVE = set(SHIELDS) | set(BOOSTS) | STREAK_GUARD | VAULT_DISCOUNT | SOCIAL | {23}
 PENALTIES = {1:2,2:5,3:10,4:15}
 VAULT_LEVEL = {2:'N',3:'R',4:'SR'}
 VAULT_GOALS = {'N':(6,100),'R':(8,5),'SR':(10,3)}
@@ -66,11 +67,16 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                 result['contract_success']=success
                 result['contract_bonus']=contract['bonus'] if success else 0
                 bonus+=result['contract_bonus']
+            vault_card_used=False
             if plan['vault_id']:
                 v=get(c,"SELECT * FROM game_vault WHERE id=? AND state='open'",(plan['vault_id'],))
                 if v:
                     k,r=VAULT_GOALS[v['level']]
+                    if planned_card and planned_card['code'] in VAULT_DISCOUNT:
+                        k=(k*7+9)//10
+                        vault_card_used=True
                     restored=body.kills>=k and body.rank<=r
+                    result['vault_goal']={'level':v['level'],'kills':k,'rank':r,'discounted':vault_card_used}
                     if restored: c.execute("UPDATE game_vault SET state='restored' WHERE id=?",(v['id'],))
                     result['vault_restored']=restored
             card=planned_card
@@ -78,6 +84,8 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                 code=card['code']
                 if code in STREAK_GUARD:
                     release(c,card['id'],consume=guard_used)
+                elif code in VAULT_DISCOUNT:
+                    release(c,card['id'],consume=vault_card_used)
                 elif code in BOOSTS:
                     b=min(body.kills*BOOSTS[code],10*BOOSTS[code]) if code!=11 else (8 if body.rank==1 else 0)
                     benefit=cap(c,base+bonus+b,True)-cap(c,base+bonus,True)
