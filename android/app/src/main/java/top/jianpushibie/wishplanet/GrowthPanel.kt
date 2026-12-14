@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +73,15 @@ internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
             1 -> {
                 Card(shape=RoundedCornerShape(22.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFF1E8F5))) {
                     Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Canvas(Modifier.fillMaxWidth().height(150.dp).background(Color(0xFFF8F2F7),RoundedCornerShape(16.dp))) {
+                            val left=size.width*.28f; val top=size.height*.34f; val houseW=size.width*.44f; val houseH=size.height*.48f
+                            drawRect(Color(0xFFE7D8C8),Offset(left,top),Size(houseW,houseH))
+                            drawLine(Color(0xFF9B6B78),Offset(left-size.width*.035f,top+size.height*.04f),Offset(size.width*.5f,top-size.height*.25f),size.minDimension*.035f,cap=StrokeCap.Round)
+                            drawLine(Color(0xFF9B6B78),Offset(size.width*.5f,top-size.height*.25f),Offset(left+houseW+size.width*.035f,top+size.height*.04f),size.minDimension*.035f,cap=StrokeCap.Round)
+                            drawRect(Color(0xFF9A7B9E),Offset(size.width*.455f,top+houseH*.48f),Size(size.width*.09f,houseH*.52f))
+                            drawRect(Color(0xFFB5C99A),Offset(left+houseW*.12f,top+houseH*.22f),Size(houseW*.2f,houseH*.2f))
+                            drawRect(Color(0xFFB5C99A),Offset(left+houseW*.68f,top+houseH*.22f),Size(houseW*.2f,houseH*.2f))
+                        }
                         Text("心愿屋",fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
                         Text("只陈列已经拥有的心愿、荣誉与图鉴；没有购买装饰或额外积分。")
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
