@@ -1,4 +1,4 @@
-"""Wish Planet RC12: single-pair local core. No media collection endpoints."""
+"""Wish Planet RC13: single-pair local core. No media collection endpoints."""
 import hashlib, hmac, json, os, secrets, sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -11,6 +11,8 @@ from . import fees, game, progress, messages, sessions
 RULES=json.loads(Path(__file__).with_name('rules.json').read_text())
 PRIZES={p['id']:p for p in RULES['prizes']}
 LIMITS=RULES['limits']
+if any(type(p['points']) is not int or not 0<p['points']<=2880 for p in PRIZES.values()):
+    raise ValueError('reward price exceeds 288 yuan limit')
 TZ=timezone(timedelta(hours=8))
 
 def fail(code,msg): raise HTTPException(code,msg)
@@ -22,7 +24,7 @@ def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legacy=True):
     if min(len(admin_token),len(player_token))<32 or hmac.compare_digest(admin_token,player_token):
         raise ValueError('distinct tokens of at least 32 characters required')
-    app=FastAPI(title='Wish Planet RC12',version='0.12.0',docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title='Wish Planet RC13',version='0.13.0',docs_url=None,redoc_url=None,openapi_url=None)
     @contextmanager
     def tx():
         c=sqlite3.connect(db_path,timeout=10,isolation_level=None)
@@ -132,7 +134,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     progress.register(app,PRIZES,auth,permit,tx,once,wallet,change,fail,cap)
     messages.register(app,auth,tx,once,fail)
     @app.get('/health')
-    def health(): return {'status':'ok','version':'0.12.0'}
+    def health(): return {'status':'ok','version':'0.13.0'}
     @app.get('/rules')
     def rules(role=Depends(auth)): return RULES
     @app.get('/wallet')
@@ -217,7 +219,13 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             r=c.execute("SELECT * FROM draws WHERE id=? AND kind='custom'",(draw_id,)).fetchone()
             if not r: fail(404,'draw not found')
             if r['state']!='offer': fail(409,'offer already resolved or absent')
-            p=PRIZES[r['prize']];oid=None
+            # Preserve the exact funded prize from the original successful draw receipt,
+            # including offers created under an earlier price schedule.
+            original=c.execute("SELECT response FROM operations WHERE role='player' AND json_extract(response,'$.draw_id')=? AND json_extract(response,'$.state')='offer'",(draw_id,)).fetchone()
+            if not original: fail(409,'original prize receipt missing; reconcile before resolving')
+            p=json.loads(original['response']).get('prize')
+            if not isinstance(p,dict) or p.get('id')!=r['prize'] or type(p.get('points')) is not int or p['points']<=0: fail(409,'original prize receipt invalid')
+            oid=None
             if body.accept:
                 if wallet(c)['battle']<20: fail(409,'insufficient battle points')
                 change(c,'claim',draw_id,battle=-20);oid=order(c,p,'custom',draw_id);state='awarded'
