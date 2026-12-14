@@ -142,3 +142,60 @@ def test_heart_isolated_from_game_points(c):
     match(c,kills=0,rank=100);offer(c,1,4,36)
     assert choose(c,choice='points').json()['deduction']==0
     assert get(c,'/wallet')['heart']==100
+
+
+def test_player_only_plan_cancellation(c):
+    match(c,kills=20,rank=1)
+    ident=buy(c,9).json()['card_id']
+    assert plan(c,2,card_id=ident).status_code==200
+    forbidden=post(c,'/game/plans/match-id-0002/cancel','admin','admin-cancel-plan')
+    assert forbidden.status_code==403
+    assert card(c,ident)['state']=='reserved'
+    assert post(c,'/game/plans/match-id-0002/cancel','player','player-cancel-plan').status_code==200
+    assert card(c,ident)['state']=='owned'
+
+
+def test_card_catalog_matches_confirmed_base_inventory(c):
+    catalog=get(c,'/game/cards')['catalog']
+    assert len(catalog)==23
+    assert sum(1 for item in catalog if item['purchasable'])==14
+    assert [item['code'] for item in catalog if item['availability']=='preview_only']==[5,6,7,8,12,13,14,15]
+    assert catalog[22]['availability']=='free_action'
+    assert catalog[22]['purchasable'] is False
+
+
+def test_all_six_contract_success_thresholds(c):
+    from backend.app import RULES
+    for tier,contract in enumerate(RULES['contracts'],1):
+        match_id=f'contract-boundary-{tier:02}'
+        assert post(c,'/game/plans','player',f'contract-plan-{tier:02}',
+                    {'match_id':match_id,'tier':tier}).status_code==200
+        result=post(c,'/admin/matches','admin',f'contract-match-{tier:02}',
+                    {'match_id':match_id,'kills':contract['kills'],'rank':contract['rank']}).json()
+        assert result['game']['contract_success'] is True
+        assert result['game']['contract_bonus']==contract['bonus']
+
+
+def test_free_drop_milestones_issue_expected_card_codes(c):
+    first=match(c,1,kills=15,rank=3).json()
+    assert {x['code'] for x in first['game']['drops']}=={1,2}
+    second=match(c,2,kills=10,rank=3).json()
+    assert [x['code'] for x in second['game']['drops']]==[19]
+    match(c,3,kills=1,rank=1)
+    streak=match(c,4,kills=1,rank=1).json()
+    assert [x['code'] for x in streak['game']['drops']]==[3]
+    assert len(get(c,'/game/cards')['inventory'])==4
+
+
+def test_social_card_is_returned_unless_both_sides_confirm_completion(c):
+    match(c,kills=20,rank=1)
+    first=buy(c,16,'social-card-001').json()['card_id']
+    assert plan(c,2,card_id=first).status_code==200
+    result=match(c,2,kills=1,rank=3,social_completed=False).json()
+    assert result['game']['card_bonus']==0
+    assert card(c,first)['state']=='owned'
+
+    second=buy(c,17,'social-card-002').json()['card_id']
+    assert plan(c,3,card_id=second).status_code==200
+    match(c,3,kills=1,rank=3,social_completed=True)
+    assert card(c,second)['state']=='used'
