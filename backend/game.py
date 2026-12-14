@@ -9,6 +9,7 @@ SCHEMA = '''
 CREATE TABLE IF NOT EXISTS game_cards(id TEXT PRIMARY KEY, code INTEGER NOT NULL, state TEXT NOT NULL, week TEXT NOT NULL, source TEXT NOT NULL, match_id TEXT);
 CREATE TABLE IF NOT EXISTS game_plans(match_id TEXT PRIMARY KEY, tier INTEGER NOT NULL, card_id TEXT REFERENCES game_cards(id), vault_id TEXT, state TEXT NOT NULL, result TEXT, created TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS game_one_open_plan ON game_plans(state) WHERE state='open';
+CREATE TABLE IF NOT EXISTS game_card_tasks(card_id TEXT PRIMARY KEY REFERENCES game_cards(id), reward INTEGER NOT NULL CHECK(reward BETWEEN 8 AND 15), kills INTEGER NOT NULL, rank INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS game_drops(week TEXT, event TEXT, card_id TEXT REFERENCES game_cards(id), PRIMARY KEY(week,event));
 CREATE TABLE IF NOT EXISTS game_progress(id INTEGER PRIMARY KEY CHECK(id=1), streak INTEGER NOT NULL DEFAULT 0);
 INSERT OR IGNORE INTO game_progress(id,streak) VALUES(1,0);
@@ -19,7 +20,7 @@ CREATE TABLE IF NOT EXISTS game_vault(id TEXT PRIMARY KEY, source_match TEXT UNI
 SHIELDS = {1:5, 2:10, 3:15, 4:25}
 BOOSTS = {9:1, 10:2, 11:0}
 SOCIAL = {16,17,18,19,20,21,22}
-ACTIVE = set(SHIELDS) | set(BOOSTS) | SOCIAL | {12,13,23}
+ACTIVE = set(SHIELDS) | set(BOOSTS) | SOCIAL | {12,13,14,15,23}
 PENALTIES = {1:2,2:5,3:10,4:15}
 VAULT_LEVEL = {2:'N',3:'R',4:'SR'}
 VAULT_GOALS = {'N':(6,100),'R':(8,5),'SR':(10,3)}
@@ -33,9 +34,13 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
     def issue(c,code,source):
         if count_owned(c)>=12 or count_owned(c,code)>=3: return None
         _,week=periods()
-        if code in BOOSTS and get(c,'SELECT COUNT(*) FROM game_cards WHERE code IN (9,10,11) AND week=?',(week,))[0]>=3: return None
+        if code in set(BOOSTS)|{15} and get(c,'SELECT COUNT(*) FROM game_cards WHERE code IN (9,10,11,15) AND week=?',(week,))[0]>=3: return None
         ident=uuid4().hex
         c.execute("INSERT INTO game_cards VALUES(?,?,'owned',?,?,NULL)",(ident,code,week,source))
+        if code==15:
+            reward=8+randbelow(8)
+            kills,rank=(5,100) if reward<=10 else ((8,100) if reward<=13 else (10,3))
+            c.execute('INSERT INTO game_card_tasks VALUES(?,?,?,?)',(ident,reward,kills,rank))
         return ident
     def release(c,card_id,consume=False):
         if card_id: c.execute("UPDATE game_cards SET state=?,match_id=NULL WHERE id=? AND state='reserved'",('used' if consume else 'owned',card_id))
@@ -80,6 +85,15 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                     result['card_bonus']=benefit
                     if benefit: bonus+=b
                     release(c,card['id'],consume=benefit>0)
+                elif code==15:
+                    task=get(c,'SELECT * FROM game_card_tasks WHERE card_id=?',(card['id'],))
+                    if not task: fail(409,'card task missing')
+                    success=body.kills>=task['kills'] and body.rank<=task['rank']
+                    benefit=cap(c,base+bonus+task['reward'],True)-cap(c,base+bonus,True) if success else 0
+                    result['card_task_success']=success
+                    result['card_bonus']=benefit
+                    if benefit: bonus+=task['reward']
+                    release(c,card['id'],consume=benefit>0)
                 elif code==12:
                     result['streak_guard_used']=guarded
                     release(c,card['id'],consume=guarded)
@@ -94,6 +108,7 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
         if body.kills>=15: events.append(('kills_15',2))
         elif body.kills>=10: events.append(('kills_10',19))
         if next_streak>=3: events.append(('streak_3',3))
+        if body.kills>=20: events.append(('kills_20',15))
         for event,code in events:
             if get(c,'SELECT COUNT(*) FROM game_drops WHERE week=?',(week,))[0]>=5: break
             if get(c,'SELECT 1 FROM game_drops WHERE week=? AND event=?',(week,event)): continue
@@ -122,12 +137,12 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
     @app.get('/game/cards')
     def cards(role=Depends(auth)):
         with tx() as c:
-            return {'catalog':[dict(card,code=i,purchasable=i in ACTIVE and i!=23) for i,card in enumerate(rules['cards'],1)],'inventory':[dict(r) for r in c.execute('SELECT * FROM game_cards ORDER BY rowid DESC')],'rest_free':True}
+            return {'catalog':[dict(card,code=i,purchasable=i in ACTIVE and i not in (15,23)) for i,card in enumerate(rules['cards'],1)],'inventory':[dict(r) for r in c.execute('SELECT game_cards.*, game_card_tasks.reward AS task_reward, game_card_tasks.kills AS task_kills, game_card_tasks.rank AS task_rank FROM game_cards LEFT JOIN game_card_tasks ON game_card_tasks.card_id=game_cards.id ORDER BY game_cards.rowid DESC')],'rest_free':True}
     @app.post('/game/cards/buy')
     def buy(body:Buy,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         permit(role,'player')
         def f(c):
-            if body.code not in ACTIVE or body.code==23: fail(409,'card not sold; rest is free')
+            if body.code not in ACTIVE or body.code in (15,23): fail(409,'card not sold; rest is free')
             price=rules['cards'][body.code-1]['price']
             if wallet(c)['battle']<price: fail(409,'earned game points required')
             ident=issue(c,body.code,'purchase')
@@ -150,12 +165,15 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
             if body.card_id:
                 card=get(c,"SELECT * FROM game_cards WHERE id=? AND state='owned'",(body.card_id,))
                 if not card: fail(409,'card unavailable')
+                if card['code']==14: fail(409,'shop card cannot be equipped for a match')
+                if card['code']==15 and (body.tier or body.vault_id): fail(409,'choose the card task instead of another goal')
                 if card['code']==13 and not body.vault_id: fail(409,'collection recovery required for this card')
                 c.execute("UPDATE game_cards SET state='reserved',match_id=? WHERE id=?",(body.match_id,body.card_id))
             c.execute("INSERT INTO game_plans VALUES(?,?,?,?,'open',NULL,?)",(body.match_id,body.tier,body.card_id,body.vault_id,now().isoformat()))
             goal=VAULT_GOALS[v['level']] if body.vault_id else None
             if goal and body.card_id and card['code']==13: goal=((goal[0]*7+9)//10,goal[1])
-            return {'match_id':body.match_id,'state':'open','contract':rules['contracts'][body.tier-1] if body.tier else None,'failure_deduction':0,'vault_goal':goal}
+            task=get(c,'SELECT reward,kills,rank FROM game_card_tasks WHERE card_id=?',(body.card_id,)) if body.card_id else None
+            return {'match_id':body.match_id,'state':'open','contract':rules['contracts'][body.tier-1] if body.tier else None,'failure_deduction':0,'vault_goal':goal,**({'card_task':dict(task)} if task else {})}
         return once(role,key,{'op':'game_plan',**body.model_dump()},f)
     @app.post('/game/plans/{match_id}/cancel')
     def cancel(match_id:str,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
