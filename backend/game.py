@@ -85,8 +85,11 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
                     if benefit: bonus+=b
                     release(c,card['id'],consume=benefit>0)
                 elif code in SOCIAL:
-                    # Both participants must agree; no score impact or forced instruction.
-                    release(c,card['id'],consume=bool(body.social_completed and plan['state']=='open'))
+                    # The player equipped the specific action card; admin records completion only after both participants agree.
+                    social_done=bool(body.social_completed and plan['state']=='open')
+                    info=rules['cards'][code-1]
+                    result['social_card']={'code':code,'name':info['name'],'effect':info['effect'],'completed':social_done}
+                    release(c,card['id'],consume=social_done)
                 # Shields stay reserved for the current match's optional settlement.
         _,week=periods()
         events=[('first_match',1)]
