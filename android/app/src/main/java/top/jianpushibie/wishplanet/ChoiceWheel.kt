@@ -96,9 +96,12 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
                         }else if(kind=="card"&&last.optString("label") in listOf("商城优惠卡","心愿折扣券","终极心愿券")){
                             Text("在商城确认折扣金额和本金后使用。")
                             TextButton(onClick={goTo(1)}){Text("前往商城")}
-                        }else if(kind=="card"&&last.optString("label")=="双重契约卡"){
-                            Text("在计划页选择两个不同等级契约。")
+                        }else if(kind=="card"&&last.optString("label") in listOf("双重契约卡","女王特权卡")){
+                            Text("在计划页选择对应契约或趣味任务。")
                             TextButton(onClick={goTo(7)}){Text("前往计划")}
+                        }else if(kind=="card"&&last.optString("label")=="真心话反转卡"){
+                            Text("在本轮真心话选题前邀请交换提问权。")
+                            TextButton(onClick={goTo(11)}){Text("前往结算转盘")}
                         }else if(kind=="card"&&last.optString("label")=="梦幻宝箱"){
                             Text("在背包免费开启梦幻宝箱。")
                             TextButton(onClick={goTo(3)}){Text("前往背包")}
