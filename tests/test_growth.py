@@ -56,7 +56,7 @@ def test_wish_changes_and_achievement_claim_are_recorded(c):
     assert result.status_code==200
     rows=events(c,limit=100)
     wishes=[x for x in rows if x['event_type']=='wish_changed']
-    assert [x['payload']['prize_id'] for x in wishes]==['G06','G08']
+    assert [x['payload']['prize_id'] for x in sorted(wishes,key=lambda x:x['id'])]==['G06','G08']
     claim=next(x for x in rows if x['event_type']=='achievement_claimed')
     assert claim['payload']=={'code':'kills100','points':10}
 
