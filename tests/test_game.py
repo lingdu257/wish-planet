@@ -708,3 +708,23 @@ def test_basic_free_drops_have_five_per_week_cap_and_no_event_replay(c):
     fourth=match(c,4,kills=20,rank=1).json()
     assert fourth['game']['drops']==[]
     assert len(get(c,'/game/cards')['inventory'])==5
+
+
+def test_all_eight_rare_cards_use_documented_free_milestones_once(tmp_path):
+    c=TestClient(create_app(tmp_path/'all-rare.db','a'*40,'b'*40,100000))
+    milestones={24:10,25:20,26:30,27:40,29:50,28:60,30:75,31:100}
+    claimed=[]
+    for i in range(1,101):
+        assert match(c,i,kills=0,rank=100).status_code==200
+        for code,threshold in milestones.items():
+            if i==threshold:
+                row=next(x for x in get(c,'/game/cards')['rare_catalog'] if x['code']==code)
+                assert row['claimable'] and row['required_matches']==threshold
+                before=get(c,'/wallet')
+                result=rare_claim(c,code,f'all-rare-{code}')
+                assert result.status_code==200
+                assert get(c,'/wallet')==before
+                assert rare_claim(c,code,f'all-rare-replay-{code}').status_code==409
+                claimed.append(result.json()['card_id'])
+    assert len(claimed)==8
+    assert len(get(c,'/game/cards')['inventory'])==9
