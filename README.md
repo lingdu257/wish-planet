@@ -26,3 +26,11 @@
 
 ## 后续
 任务17荣誉、成就、幸运图鉴及心愿进度核心接口已实现。8张未开放道具、完整稀有卡与掉落、心愿树/心愿屋视觉效果、原生安卓客户端、明确授权照片共享、消息、正式安全审计、服务器部署及OTA仍待开发和验收。原有Hymn Studio仓库及阿里云服务未改动。
+
+
+## 安卓客户端基础工程（RC5-dev）
+- 已建立 android/ 原生 Kotlin + Jetpack Compose 工程，minSdk 26、compileSdk/targetSdk 35；AGP 8.7.3、Gradle 8.9、JDK 17。
+- MainActivity 只读联调：经 HTTPS 访问 /wallet、/rules、/progress、/orders、/game/cards，展示服务器返回的余额、身份、商城、成就、心愿、图鉴、背包与订单。开发访问令牌仅保存在当前会话；禁止明文 HTTP 和 HTTP 重定向。
+- Manifest 仅 INTERNET 权限，无相册、相机、定位、后台照片采集权限。该开发预览只处理奖励业务。
+- Android development build 工作流仅 workflow_dispatch 手动触发，生成 debug APK；本地无 Android SDK/Gradle，尚未实际编译，未进行真机或界面渲染验收。
+- RC5 后端已重新执行 50 项测试全部通过，后端核心与 GitHub blob 哈希一致。尚无云端部署或 Android 联机验收。后续应接入正式身份与会话管理、交易与任务 UI、剩余道具及独立部署；照片共享如需开发，只能采用明确同意的共享范围与可见控制，不做隐蔽上传。
