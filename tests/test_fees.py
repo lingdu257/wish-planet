@@ -30,8 +30,11 @@ def test_explicit_principal_and_no_bonus_loop(c):
     fee(c)
     assert post(c,'/shop/exchange','player','no-principal',{'prize_id':'G06'}).status_code==409
     r=post(c,'/shop/exchange','player','use-principal',{'prize_id':'G06','use_heart':True})
-    assert r.json()['heart_used']==200 and r.json()['bonus_released']==25
-    assert balance(c)['heart']==0 and balance(c)['promo']==25 and balance(c)['budget']==99950
+    assert r.json()['heart_used']==200 and r.json()['bonus_released']==0
+    assert balance(c)['heart']==0 and balance(c)['promo']==0 and balance(c)['budget']==99950
+    oid=r.json()['order_id']
+    assert post(c,f'/admin/orders/{oid}/fulfill','admin','fulfill-fee-order').json()['bonus_released']==25
+    assert balance(c)['promo']==25
 def test_refund_reservation_and_cancel(c):
     fee(c)
     r=post(c,'/refunds','player','refund-request',{'points':200}); rid=r.json()['refund_id']
@@ -66,3 +69,13 @@ def test_fee_validation(c):
     assert post(c,'/admin/fees','admin','bad-fee-cents',{'fee_id':'fee-0000001','cents':-1}).status_code==422
     fid,r=fee(c); assert r.status_code==200
     assert post(c,f'/fees/{fid}/choose','player','late-choice',{'points':0}).status_code==409
+
+def test_order_cancellation_returns_sources(c):
+    fee(c)
+    order=post(c,'/shop/exchange','player','place-order',{'prize_id':'G06','use_heart':True}).json()['order_id']
+    assert post(c,'/refunds','player','no-double-refund',{'points':200}).status_code==409
+    assert post(c,f'/orders/{order}/cancel','player','cancel-order').status_code==200
+    assert balance(c)['heart']==200 and balance(c)['promo']==50 and balance(c)['budget']==100000
+    assert post(c,f'/orders/{order}/cancel','player','cancel-again').status_code==409
+    assert post(c,f'/admin/orders/{order}/fulfill','admin','late-fulfill').status_code==409
+    assert post(c,'/refunds','player','refund-after-cancel',{'points':200}).status_code==200
