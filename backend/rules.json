@@ -628,17 +628,19 @@
       "id": "R04",
       "name": "女王特权卡",
       "rarity": "SSR",
-      "effect": "自选下一局趣味任务",
-      "availability": "preview_only",
-      "paid": false
+      "effect": "自选下一局40种游戏内趣味任务之一，双方自愿实际完成才消耗，否则返还",
+      "availability": "milestone_only",
+      "paid": false,
+      "required_matches": 40
     },
     {
       "id": "R05",
       "name": "真心话反转卡",
       "rarity": "SSR",
-      "effect": "双方自愿时交换本次提问权",
-      "availability": "preview_only",
-      "paid": false
+      "effect": "选题前提出本轮提问权交换，双方自愿同意才消耗；拒绝或结束返还",
+      "availability": "milestone_only",
+      "paid": false,
+      "required_matches": 60
     },
     {
       "id": "R06",
