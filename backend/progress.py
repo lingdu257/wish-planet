@@ -8,6 +8,16 @@ SCHEMA = '''
 CREATE TABLE IF NOT EXISTS achievement_claims(code TEXT PRIMARY KEY, paid INTEGER NOT NULL CHECK(paid>=0));
 CREATE TABLE IF NOT EXISTS wishes(slot TEXT PRIMARY KEY CHECK(slot IN ('short','medium','long')), prize_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS wish_badges(slot TEXT NOT NULL, threshold INTEGER NOT NULL, PRIMARY KEY(slot,threshold));
+CREATE TABLE IF NOT EXISTS wish_goals(slot TEXT PRIMARY KEY, points INTEGER NOT NULL CHECK(points>0));
+CREATE TRIGGER IF NOT EXISTS wish_badges_on_reward_balance_growth
+AFTER UPDATE OF battle,promo ON wallet
+WHEN NEW.battle+NEW.promo > OLD.battle+OLD.promo
+BEGIN
+    INSERT OR IGNORE INTO wish_badges(slot,threshold)
+    SELECT g.slot,t.threshold FROM wish_goals g
+    JOIN (SELECT 25 AS threshold UNION ALL SELECT 50 UNION ALL SELECT 75 UNION ALL SELECT 100) t
+    WHERE (NEW.battle+NEW.promo)*100 >= g.points*t.threshold;
+END;
 '''
 LEVELS = [(0,'青铜萌新'),(100,'白银护卫'),(300,'黄金精英'),(600,'铂金守护者'),(1000,'钻石女战神'),(2000,'星耀守护者'),(3500,'至尊女王'),(5000,'传奇女王'),(8000,'神话女战神'),(12000,'无双女战神')]
 ACHIEVEMENTS = [
@@ -43,7 +53,18 @@ def register(app, prizes, auth, permit, tx, once, wallet, change, fail, cap):
     def achievements(c,s):
         paid=dict(c.execute('SELECT code,paid FROM achievement_claims'))
         return [dict(code=code,title=title,metric=metric,target=target,progress=min(s[metric],target),unlocked=s[metric]>=target,reward=reward,paid=paid.get(code,0),claimable=max(0,reward-paid.get(code,0)) if s[metric]>=target else 0) for code,title,metric,target,reward in ACHIEVEMENTS]
+    def sync_badges(c):
+        w=wallet(c); earned=w['battle']+w['promo']
+        for row in c.execute('SELECT slot,prize_id FROM wishes').fetchall():
+            p=prizes.get(row['prize_id'])
+            if not p: continue
+            points=p['points']
+            c.execute('INSERT INTO wish_goals VALUES(?,?) ON CONFLICT(slot) DO UPDATE SET points=excluded.points',(row['slot'],points))
+            for threshold in (25,50,75,100):
+                if earned*100>=points*threshold:
+                    c.execute('INSERT OR IGNORE INTO wish_badges VALUES(?,?)',(row['slot'],threshold))
     def wishes(c):
+        sync_badges(c)
         w=wallet(c); total=w['battle']+w['promo']+w['heart']; earned=w['battle']+w['promo']
         selected=dict(c.execute('SELECT slot,prize_id FROM wishes'))
         rows=[]
@@ -57,6 +78,9 @@ def register(app, prizes, auth, permit, tx, once, wallet, change, fail, cap):
             badges=[r[0] for r in c.execute('SELECT threshold FROM wish_badges WHERE slot=? ORDER BY threshold',(slot,))]
             rows.append(dict(slot=slot,prize=p,available=total,progress=min(100,total*100//p['points']),badges=badges))
         return rows
+    # Migrate existing selected wishes and immediately snapshot any already-earned badges.
+    with tx() as c:
+        sync_badges(c)
     class Wish(BaseModel):
         slot:Literal['short','medium','long']
         prize_id:str
