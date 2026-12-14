@@ -54,7 +54,8 @@ private data class Snapshot(
     val plans: JSONArray,
     val latestMatch: JSONObject,
     val offers: JSONArray,
-    val vault: JSONArray
+    val vault: JSONArray,
+    val messages: JSONObject
 ) {
     val admin get() = wallet.has("budget")
 }
@@ -97,7 +98,7 @@ private class ReadApi(base: String, private val token: String) {
             JSONObject(get("/progress")), JSONArray(get("/orders")),
             JSONObject(get("/game/cards")), JSONArray(get("/draws")),
             JSONArray(get("/fees")), JSONArray(get("/refunds")), JSONArray(get("/game/plans")),
-            JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")))
+            JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")), JSONObject(get("/messages")))
     }
 }
 
@@ -187,7 +188,7 @@ private fun WishPlanet() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发版 · RC10", color = MaterialTheme.colorScheme.secondary)
+            Text("原生安卓开发版 · RC11", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -231,10 +232,12 @@ private fun WishPlanet() {
                     TextButton(onClick = { snapshot = null; token = ""; tab = 0; notice = ""; error = "" }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁")
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息")
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
+                val unread=data.messages.optInt("unread")
+                TextButton(onClick={tab=10},enabled=!busy) { Text(if(unread>0) "消息 · $unread 条未读" else "消息中心") }
                 Spacer(Modifier.height(8.dp))
                 val prizes = data.rules.optJSONArray("prizes").objects()
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -392,6 +395,34 @@ private fun WishPlanet() {
                             if(data.vault.length()==0) item { Text("暂无虚拟收藏凭证") }
                             items(data.vault.objects(),key={"vault-"+it.optString("id")}) { entry ->
                                 VaultRecord(entry,data.admin,hasOpenPlan,canAct,::propose)
+                            }
+                        }
+                        10 -> {
+                            val latest=data.messages.optLong("latest_id")
+                            val records=data.messages.optJSONArray("items").objects()
+                            item {
+                                Panel {
+                                    Text("消息中心",fontWeight=FontWeight.Bold)
+                                    Text("未读 ${data.messages.optInt("unread")} 条 · 最近100条业务通知")
+                                    Button(enabled=canAct&&latest>0&&data.messages.optInt("unread")>0,onClick={
+                                        propose("/messages/read",JSONObject().put("through",latest),"将当前已收到的消息全部标记为已读。")
+                                    }){Text("全部已读")}
+                                    Text("点击顶部刷新获取新消息。当前版本仅支持应用内通知。")
+                                }
+                            }
+                            if(records.isEmpty()) item { Text("暂无消息") }
+                            items(records,key={"message-"+it.optLong("id")}) { row ->
+                                Panel {
+                                    Text((if(row.optBoolean("read")) "" else "未读 · ")+row.optString("title"),fontWeight=FontWeight.Bold)
+                                    Text(row.optString("created"),style=MaterialTheme.typography.bodySmall)
+                                    val section=row.optString("section")
+                                    val target=when(section) {
+                                        "费用"->6;"订单"->4;"计划"->7;"挑战"->8;"藏宝阁"->9
+                                        "战绩"->if(data.admin)5 else 0
+                                        else->0
+                                    }
+                                    TextButton(enabled=!busy,onClick={tab=target}){Text("查看"+section)}
+                                }
                             }
                         }
                     }
