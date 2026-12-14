@@ -22,7 +22,7 @@ def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 def create_app(db_path, admin_token, player_token, initial_budget=0):
     if min(len(admin_token),len(player_token))<32 or hmac.compare_digest(admin_token,player_token):
         raise ValueError('distinct tokens of at least 32 characters required')
-    app=FastAPI(title='Wish Planet RC2',version='0.3.0',docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title='Wish Planet RC3',version='0.3.0',docs_url=None,redoc_url=None,openapi_url=None)
     @contextmanager
     def tx():
         c=sqlite3.connect(db_path,timeout=10,isolation_level=None)
