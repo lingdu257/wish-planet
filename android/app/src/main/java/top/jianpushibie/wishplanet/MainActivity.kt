@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -122,6 +124,7 @@ private fun WishPlanet() {
     var waitingPair by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
     var vaultError by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf("") }
     var snapshot by remember { mutableStateOf<Snapshot?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -288,7 +291,7 @@ private fun WishPlanet() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发版 · RC15", color = MaterialTheme.colorScheme.secondary)
+            Text("原生安卓开发版 · RC16", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -309,6 +312,7 @@ private fun WishPlanet() {
             val canAct = !busy && pending == null && confirmation == null && session.isNotBlank()
             val data = snapshot
             if (data == null) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(), verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Panel {
                     Text(if(adminMode) "管理员入口" else "欢迎来到心愿乐园",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                     val saved=account
@@ -319,19 +323,25 @@ private fun WishPlanet() {
                         else Text("已保存本机安全凭据，无需重复输入。")
                     } else if(adminMode) {
                         Text("管理员首次使用专属凭据，之后本机自动登录。")
-                        OutlinedTextField(token,{token=it},label={Text("管理员凭据")},singleLine=true,
+                        OutlinedTextField(token,{token=it;submitted=false},label={Text("管理员凭据")},singleLine=true,
+                            isError=submitted&&token.trim().length<32,
+                            supportingText={Text(if(submitted&&token.trim().length<32) "请输入服务器部署后生成的管理员凭据（至少32字符）" else "首次设置后自动登录")},
                             enabled=initialized&&!busy&&!vaultError,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
                     } else {
                         Text("只填手机号和昵称，不发送短信。")
-                        OutlinedTextField(phone,{phone=it.take(32)},label={Text("手机号")},singleLine=true,
+                        OutlinedTextField(phone,{phone=it.take(32);submitted=false},label={Text("手机号")},singleLine=true,
+                            isError=(phone.isNotBlank()||submitted)&&!validPhone(phone),
+                            supportingText={Text(if((phone.isNotBlank()||submitted)&&!validPhone(phone)) "格式不正确：中国大陆手机号11位，其他地区请带国际区号" else "无需短信验证码")},
                             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),enabled=initialized&&!busy&&!vaultError,
                             modifier=Modifier.fillMaxWidth())
-                        OutlinedTextField(nickname,{nickname=it.take(24)},label={Text("昵称")},singleLine=true,
+                        OutlinedTextField(nickname,{nickname=it.take(24);submitted=false},label={Text("昵称")},singleLine=true,
+                            isError=submitted&&nickname.trim().isEmpty(),
+                            supportingText={Text(if(submitted&&nickname.trim().isEmpty()) "请输入昵称" else "最多24个字符")},
                             enabled=initialized&&!busy&&!vaultError,modifier=Modifier.fillMaxWidth())
                         Text("手机号与昵称仅用于账号识别和管理员关联，不向其他用户公开。手机号未经短信验证；首次关联后自动登录。",style=MaterialTheme.typography.bodySmall)
                     }
                     val ready=saved!=null||(if(adminMode) token.trim().length>=32 else validPhone(phone)&&nickname.trim().isNotEmpty())
-                    Button(onClick={refresh()},enabled=initialized&&!vaultError&&!busy&&ready,modifier=Modifier.fillMaxWidth()){
+                    Button(onClick={submitted=true;if(ready)refresh() else error=if(adminMode) "请输入管理员凭据。" else if(!validPhone(phone)) "手机号格式不正确，请检查号码或国际区号。" else "请输入昵称。"},enabled=initialized&&!vaultError&&!busy,modifier=Modifier.fillMaxWidth()){
                         Text(if(busy) "正在连接…" else if(waitingPair) "检查关联状态" else if(saved!=null||adminMode) "登录" else "注册并登录")
                     }
                     if(saved==null) TextButton(enabled=initialized&&!busy&&!vaultError,onClick={adminMode=!adminMode;token=""}){
@@ -342,6 +352,8 @@ private fun WishPlanet() {
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("战绩采用手动录入，无需提交截图。真实交易以服务器确认结果为准。")
+                Spacer(Modifier.height(12.dp))
+                }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
