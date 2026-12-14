@@ -19,10 +19,12 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
                             propose: (String,JSONObject,String)->Unit) {
     val existing = plans.rows().firstOrNull { it.optString("state")=="open" }
     val catalog=(cards.optJSONArray("catalog").rows()+cards.optJSONArray("rare_catalog").rows()).associateBy { it.optInt("code") }
-    val inventory=cards.optJSONArray("inventory").rows().filter { it.optString("state")=="owned" && it.optInt("code") !in listOf(5,6,7,8,13,14,29,31) }
+    val inventory=cards.optJSONArray("inventory").rows().filter { it.optString("state")=="owned" && it.optInt("code") !in listOf(5,6,7,8,13,14,29,30,31) }
     val contracts=rules.optJSONArray("contracts").rows()
     var matchId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var tier by remember { mutableIntStateOf(0) }
+    var extraTier by remember { mutableIntStateOf(0) }
+    var openExtra by remember { mutableStateOf(false) }
     var card by remember { mutableStateOf("") }
     var openTier by remember { mutableStateOf(false) }
     var openCard by remember { mutableStateOf(false) }
@@ -66,12 +68,22 @@ internal fun GamePlanEditor(admin: Boolean, cards: JSONObject, plans: JSONArray,
                     }
                 }
             }
+            if(selected?.optInt("code")==26) {
+                Box {
+                    OutlinedButton(enabled=enabled,onClick={openExtra=true}){Text(if(extraTier==0) "选择第二契约" else "第二契约 $extraTier")}
+                    DropdownMenu(expanded=openExtra,onDismissRequest={openExtra=false}){
+                        contracts.forEachIndexed{i,c->if(i+1!=tier)DropdownMenuItem(text={Text("等级 ${i+1} · 淘汰 ${c.optInt(\"kills\")} · 排名≤${c.optInt(\"rank\")}")},onClick={extraTier=i+1;openExtra=false})}
+                    }
+                }
+                Text("两项契约奖励共用单局与周期积分上限。")
+            }
             if(selected?.optInt("code")==15) Text("宝箱任务：淘汰 "+selected.optInt("task_kills")+" · 排名≤"+selected.optInt("task_rank")+" · 奖励最多 "+selected.optInt("task_reward")+" 积分；请选择无契约。")
             val valid=matchId.trim().matches(Regex("[A-Za-z0-9_-]{8,128}")) &&
-                (card.isEmpty() || selected!=null) && (selected?.optInt("code")!=15 || tier==0)
+                (card.isEmpty() || selected!=null) && (selected?.optInt("code")!=15 || tier==0) && (selected?.optInt("code")!=26 || (tier>0 && extraTier>0 && tier!=extraTier))
             Button(enabled=enabled&&valid,onClick={
                 val body=JSONObject().put("match_id",matchId.trim()).put("tier",tier)
                 if(selected!=null) body.put("card_id",selected.optString("id"))
+                if(selected?.optInt("code")==26) body.put("extra_tier",extraTier)
                 propose("/game/plans",body,"创建下一局自愿计划；契约失败不自动扣分。")
             },modifier=Modifier.fillMaxWidth()){Text("确认下一局计划")}
             OutlinedButton(enabled=enabled,onClick={matchId=UUID.randomUUID().toString()}){
@@ -92,6 +104,7 @@ internal fun GamePlanRecord(plan: JSONObject, enabled:Boolean,
         Text("契约等级："+plan.optInt("tier")+" · "+when(state){
             "open"->"待结算";"settled"->"已结算";"cancelled"->"已取消";else->"未知状态"
         })
+        if(plan.optInt("extra_tier")>0) Text("第二契约等级："+plan.optInt("extra_tier"))
         if(state=="open" && id.matches(Regex("[A-Za-z0-9_-]{8,128}"))) {
             OutlinedButton(enabled=enabled,onClick={
                 propose("/game/plans/$id/cancel",JSONObject(),"取消未结算计划；已装备道具按服务端规则返还。")
