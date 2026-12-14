@@ -537,6 +537,8 @@ def test_dream_chest_free_single_open_and_replay(c,monkeypatch):
     r=post(c,'/game/cards/rare-open',key='rare-dream-open',data=body)
     assert r.status_code==200
     assert r.json()['code']==1
+    assert r.json()['options'][0]['code']==1
+    assert r.json()['name']==r.json()['options'][0]['label']
     assert card(c,ident)['state']=='used'
     assert card(c,r.json()['card_id'])['source']=='rare_chest'
     assert post(c,'/game/cards/rare-open',key='rare-dream-open',data=body).json()==r.json()
