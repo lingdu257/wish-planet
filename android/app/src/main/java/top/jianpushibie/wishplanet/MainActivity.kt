@@ -555,6 +555,7 @@ private fun WishPlanet() {
                         }
                         7 -> {
                             item { GamePlanEditor(data.admin,data.cards,data.plans,data.rules,canAct,::propose); TextButton(onClick={tab=12}){Text("开启契约或道具推荐转盘")} }
+                            item { RewardTaskPanel(data.admin,data.cards,data.plans,data.offers,data.rules,canAct,::propose) }
                             items(data.plans.objects(),key={"plan-"+it.optString("match_id")}) { plan ->
                                 GamePlanRecord(plan,canAct,::propose)
                             }
