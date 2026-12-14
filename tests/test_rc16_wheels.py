@@ -73,3 +73,21 @@ def test_random_recommendation_ignores_admin_choice(tmp_path):
     assert r['mode']=='random' and r['value'] in [str(i) for i in range(1,7)]
     assert c.get('/game/plans',headers=h()).json()==[]
     assert c.get('/wheel/recommendations',headers=h()).json()['categories'][1]['preset'] is None
+
+
+def test_truth_second_wheel_is_controlled_by_assigned_asker(tmp_path):
+    import sqlite3
+    path=tmp_path/'asker.db'
+    c=setup(tmp_path)
+    assert post(c,'/admin/matches','admin','asker-match-0001',
+                {'match_id':'asker-match-0001','kills':0,'rank':100}).status_code==200
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE match_spins SET kind='truth',asker='admin',points=0 WHERE match_id='asker-match-0001'")
+    r=post(c,'/spin/claim','player','asker-claim-0001').json()
+    assert r['kind']=='truth' and r['asker']=='admin'
+    topic='/spin/asker-match-0001/topic'
+    assert post(c,topic,'player','asker-wrong-player',{'designated':False}).status_code==403
+    chosen=post(c,topic,'admin','asker-admin-choice',{'designated':False}).json()
+    assert chosen['mode']=='random' and 0<=chosen['question']<50
+    assert post(c,topic,'player','asker-player-replace',{'replace':True}).status_code==403
+    assert post(c,'/spin/asker-match-0001/finish','player','asker-finish',{'completed':False}).status_code==200
