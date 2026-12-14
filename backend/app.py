@@ -44,6 +44,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,day TEXT,week TEXT,kind TEXT,battle INTEGER,promo INTEGER,heart INTEGER,rule TEXT,ref TEXT);
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, day TEXT, week TEXT,earned INTEGER NOT NULL,detail TEXT);
     CREATE TABLE IF NOT EXISTS draws(id TEXT PRIMARY KEY,day TEXT,week TEXT,kind TEXT,prize TEXT,selection TEXT,state TEXT,rule TEXT);
+    CREATE TABLE IF NOT EXISTS exchange_discounts(order_id TEXT PRIMARY KEY REFERENCES orders(id), card_id TEXT NOT NULL, discount INTEGER NOT NULL CHECK(discount>0));
     CREATE UNIQUE INDEX IF NOT EXISTS one_daily ON draws(day) WHERE kind='free';
     CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,prize TEXT,points INTEGER,source TEXT,state TEXT,draw_id TEXT UNIQUE REFERENCES draws(id),created TEXT);
     ''')
@@ -144,6 +145,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
         use_heart:bool=False
         expected_price:int|None=Field(default=None,gt=0,strict=True)
         expected_heart:int|None=Field(default=None,ge=0,strict=True)
+        discount_card_id:str|None=Field(default=None,min_length=1,max_length=128)
     class Resolution(BaseModel): accept:bool
     class Funding(BaseModel): points:int=Field(gt=0,le=1000000)
     allocate_principal=fees.register(app,auth,permit,tx,once,wallet,public_wallet,change,fail,periods,now)
@@ -197,14 +199,23 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
         if body.prize_id not in PRIZES: fail(404,'unknown prize')
         p=PRIZES[body.prize_id]
         def f(c):
-            w=wallet(c); price=p['points']; promo=min(w['promo'],price); battle=min(w['battle'],price-promo); heart=price-promo-battle
+            discount=0
+            if body.discount_card_id:
+                card=c.execute("SELECT * FROM game_cards WHERE id=? AND code=14 AND state='owned'",(body.discount_card_id,)).fetchone()
+                if not card: fail(409,'discount card unavailable')
+                if body.expected_price is None or body.expected_heart is None: fail(409,'confirm exact discounted price and principal amount')
+                discount=min(p['points']//10,30)
+            w=wallet(c); price=p['points']-discount; promo=min(w['promo'],price); battle=min(w['battle'],price-promo); heart=price-promo-battle
             if heart and (not body.use_heart or w['heart']<heart): fail(409,'insufficient points or principal not authorized')
             if body.expected_price is not None and body.expected_price!=price: fail(409,'price changed; reconfirm')
             if body.expected_heart is not None and body.expected_heart!=heart: fail(409,'principal amount changed; reconfirm')
             if not allow_legacy and (body.expected_price is None or body.expected_heart is None): fail(409,'confirm exact price and principal amount')
-            oid=order(c,p,'exchange'); reserve(c,price-heart,'exchange_reserve',oid)
+            oid=order(c,dict(p,points=price),'exchange'); reserve(c,p['points']-heart,'exchange_reserve',oid)
+            if discount:
+                c.execute("UPDATE game_cards SET state='reserved',match_id=NULL WHERE id=? AND state='owned'",(body.discount_card_id,))
+                c.execute('INSERT INTO exchange_discounts VALUES(?,?,?)',(oid,body.discount_card_id,discount))
             change(c,'exchange',oid,battle=-battle,promo=-promo,heart=-heart)
-            return {'order_id':oid,'wallet':public_wallet(c),'heart_used':heart,'bonus_released':0}
+            return {'order_id':oid,'wallet':public_wallet(c),'heart_used':heart,'bonus_released':0,**({'discount':discount,'price':price} if discount else {})}
         return once(role,key,{'op':'exchange',**body.model_dump(exclude_none=True)},f)
     @app.post('/draw/free')
     def free(key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
@@ -275,7 +286,10 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             if not original: fail(409,'exchange ledger missing')
             b,p,h=(-original['battle'],-original['promo'],-original['heart'])
             c.execute("UPDATE orders SET state='cancelled' WHERE id=?",(order_id,))
-            budget_change(c,'exchange_cancel',order_id,b+p)
+            disc=c.execute('SELECT * FROM exchange_discounts WHERE order_id=?',(order_id,)).fetchone()
+            if disc:
+                if c.execute("UPDATE game_cards SET state='owned' WHERE id=? AND code=14 AND state='reserved' AND match_id IS NULL",(disc['card_id'],)).rowcount!=1: fail(409,'discount card reservation missing')
+            budget_change(c,'exchange_cancel',order_id,b+p+(disc['discount'] if disc else 0))
             change(c,'exchange_cancel',order_id,battle=b,promo=p,heart=h)
             return {'state':'cancelled','wallet':public_wallet(c)}
         return once(role,key,{'op':'exchange_cancel','id':order_id},f)
@@ -287,6 +301,9 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             if order_row is None: fail(409,'order not pending')
             original=c.execute("SELECT heart FROM ledger WHERE kind='exchange' AND ref=?",(order_id,)).fetchone()
             if order_row['source']=='exchange' and original is None: fail(409,'exchange ledger missing; reconcile before fulfillment')
+            disc=c.execute('SELECT * FROM exchange_discounts WHERE order_id=?',(order_id,)).fetchone()
+            if disc:
+                if c.execute("UPDATE game_cards SET state='used' WHERE id=? AND code=14 AND state='reserved' AND match_id IS NULL",(disc['card_id'],)).rowcount!=1: fail(409,'discount card reservation missing')
             bonus=allocate_principal(c,-original['heart'],True) if original and original['heart']<0 else 0
             n=c.execute("UPDATE orders SET state='fulfilled' WHERE id=? AND state='pending'",(order_id,)).rowcount
             if n!=1: fail(409,'order state changed; retry after refresh')
