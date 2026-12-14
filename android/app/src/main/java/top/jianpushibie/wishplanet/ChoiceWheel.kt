@@ -24,6 +24,7 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
     val category=categories.firstOrNull{it.optString("kind")==kind}
     val options=category?.optJSONArray("options").choiceRows()
     val preset=category?.optJSONObject("preset")
+    val presetUnavailable=category?.optBoolean("preset_unavailable")==true
     val last=category?.optJSONObject("latest")
     var selected by remember(kind){mutableStateOf("")}
     var open by remember(kind){mutableStateOf(false)}
@@ -47,6 +48,8 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
         if(preset!=null) {
             Text("下一次 · 管理员指定",color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
             Text(preset.optString("label"))
+        } else if(admin&&presetUnavailable) {
+            Text("原指定内容已不可用，请清除或重新设置。",color=MaterialTheme.colorScheme.error)
         }
         if(admin) {
             Box {
@@ -63,9 +66,9 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
                 propose("/admin/wheel/preset",JSONObject().put("kind",kind).put("value",selected),
                     "设置可见的指定内容："+selectedRow?.optString("label"))
             }){Text("保存指定")}
-            OutlinedButton(enabled=enabled&&preset!=null,onClick={
-                propose("/admin/wheel/preset",JSONObject().put("kind",kind).put("value",JSONObject.NULL),"恢复随机推荐")
-            }){Text("恢复随机")}
+            OutlinedButton(enabled=enabled&&(preset!=null||presetUnavailable),onClick={
+                propose("/admin/wheel/preset",JSONObject().put("kind",kind).put("value",JSONObject.NULL),"清除指定内容，恢复随机推荐")
+            }){Text(if(presetUnavailable)"清除失效指定" else "恢复随机")}
         }else{
             Button(enabled=enabled&&options.isNotEmpty(),onClick={
                 propose("/wheel/recommend",JSONObject().put("kind",kind).put("mode","random"),"开启"+choiceTitle(kind)+"随机推荐转盘")
