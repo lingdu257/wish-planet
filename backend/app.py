@@ -1,4 +1,4 @@
-"""Wish Planet RC14: single-pair local core. No media collection endpoints."""
+"""Wish Planet RC15: single-pair local core. No media collection endpoints."""
 import hashlib, hmac, json, os, secrets, sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 from fastapi import FastAPI, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from . import fees, game, progress, messages, sessions, spin
+from . import fees, game, progress, messages, sessions, spin, accounts
 
 RULES=json.loads(Path(__file__).with_name('rules.json').read_text())
 PRIZES={p['id']:p for p in RULES['prizes']}
@@ -24,7 +24,7 @@ def digest(s): return hashlib.sha256(s.encode()).hexdigest()
 def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legacy=True):
     if min(len(admin_token),len(player_token))<32 or hmac.compare_digest(admin_token,player_token):
         raise ValueError('distinct tokens of at least 32 characters required')
-    app=FastAPI(title='Wish Planet RC14',version='0.14.0',docs_url=None,redoc_url=None,openapi_url=None)
+    app=FastAPI(title='Wish Planet RC15',version='0.15.0',docs_url=None,redoc_url=None,openapi_url=None)
     @contextmanager
     def tx():
         c=sqlite3.connect(db_path,timeout=10,isolation_level=None)
@@ -51,6 +51,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     c.executescript(progress.SCHEMA)
     c.executescript(messages.SCHEMA)
     c.executescript(sessions.SCHEMA)
+    c.executescript(accounts.SCHEMA)
     c.executescript(spin.SCHEMA)
     created=c.execute('INSERT OR IGNORE INTO wallet VALUES(1,0,50,0,?,0)',(initial_budget,)).rowcount
     if created:
@@ -136,7 +137,7 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     messages.register(app,auth,tx,once,fail)
     spin.register(app,auth,permit,tx,once,fail,change,periods)
     @app.get('/health')
-    def health(): return {'status':'ok','version':'0.14.0'}
+    def health(): return {'status':'ok','version':'0.15.0'}
     @app.get('/rules')
     def rules(role=Depends(auth)): return RULES
     @app.get('/wallet')
