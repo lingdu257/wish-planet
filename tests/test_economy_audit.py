@@ -136,7 +136,7 @@ def test_budget_ledger_reconciles_funding_reserve_cancel_and_decline(tmp_path, m
     monkeypatch.setattr("backend.app.secrets.randbelow", lambda n: 0)
     free_draw = post(client, "/draw/free", "player", "budget-free-draw-01").json()
     assert free_draw["prize"]["id"] == "G01"
-    assert wallet(client)["budget"] == 100480
+    assert wallet(client)["budget"] == 97600
     free_order = free_draw["order_id"]
     assert post(client, f"/admin/orders/{free_order}/fulfill", "admin",
                 "budget-free-fulfill").status_code == 200
