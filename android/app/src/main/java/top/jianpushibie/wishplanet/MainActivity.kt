@@ -61,7 +61,8 @@ private data class Snapshot(
     val vault: JSONArray,
     val messages: JSONObject,
     val spin: JSONObject,
-    val accounts: JSONArray
+    val accounts: JSONArray,
+    val wheelChoices: JSONObject
 ) {
     val admin get() = wallet.has("budget")
 }
@@ -109,7 +110,7 @@ private class ReadApi(base: String, private val token: String) {
             JSONObject(get("/game/cards")), JSONArray(get("/draws")),
             JSONArray(get("/fees")), JSONArray(get("/refunds")), JSONArray(get("/game/plans")),
             JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")), JSONObject(get("/messages")), JSONObject(get("/spin")),
-            if(wallet.has("budget")) JSONArray(get("/admin/accounts")) else JSONArray())
+            if(wallet.has("budget")) JSONArray(get("/admin/accounts")) else JSONArray(), JSONObject(get("/wheel/recommendations")))
     }
 }
 
@@ -136,8 +137,9 @@ private fun WishPlanet() {
     var pending by remember { mutableStateOf<PendingAction?>(null) }
     var confirmation by remember { mutableStateOf<PendingAction?>(null) }
     var notice by remember { mutableStateOf("") }
+    var wheelResult by remember { mutableStateOf<WheelOutcome?>(null) }
     fun propose(path: String, body: JSONObject, label: String) {
-        if (!busy && pending == null && confirmation == null)
+        if (!busy && pending == null && confirmation == null && wheelResult == null)
             confirmation = PendingAction(path, body.toString(), label)
     }
     fun execute(action: PendingAction) {
@@ -166,8 +168,9 @@ private fun WishPlanet() {
                             action.path == "/draw/free" && prize.isBlank() ->
                                 "本次未抽中实物，安慰积分 " + reply.value.optInt("comfort")
                             prize.isNotBlank() -> "服务器返回奖励：$prize"
-                            action.path == "/spin/claim" && reply.value.optString("kind") == "truth" -> "抽中真心话：" + (if(reply.value.optString("asker")=="admin") "老板提问（可跳过）" else "陪玩提问（可跳过）")
+                            action.path == "/spin/claim" && reply.value.optString("kind") == "truth" -> "抽中真心话：" + (if(reply.value.optString("asker")=="admin") "老板提问" else "陪玩提问")
                             action.path == "/spin/claim" -> "抽中 "+reply.value.optInt("points")+" 积分；本次记录已入账 "+reply.value.optInt("credited")+" 分"
+                            action.path.startsWith("/spin/") && action.path.endsWith("/topic") -> "选题完成"
                             action.path == "/spin/release" -> "已发放 "+reply.value.optInt("released")+" 积分"
                             action.path == "/admin/matches" -> "本局实际入账 " + reply.value.optInt("earned") + " 积分；已生成免费转盘资格"
                             else -> "已完成：" + action.label
@@ -175,6 +178,7 @@ private fun WishPlanet() {
                         withContext(Dispatchers.IO) { store.finish(action, receipt) }
                         pending = null
                         notice = receipt
+                        wheelResult=outcomeFor(action.path,JSONObject(action.body),reply.value,snapshot?.rules)
                         try { snapshot = ReadApi(address, credential).load() }
                         catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (_: SessionRequired) { session = ""; snapshot = null; error = "操作已确认成功；会话过期，请重新登录。" }
@@ -265,7 +269,7 @@ private fun WishPlanet() {
                 val confirmed=active.isBlank() || logoutSession(address,active)
                 error=if(confirmed) "" else "本机已退出，服务端会话撤销未确认；重新登录会使旧会话失效。"
             } finally {
-                pending=null; confirmation=null; snapshot=null; token=""; session=""; tab=0; notice=""; waitingPair=false
+                pending=null; confirmation=null; wheelResult=null; snapshot=null; token=""; session=""; tab=0; notice=""; waitingPair=false
                 try {
                     account?.let { old ->
                         if(old.admin){withContext(Dispatchers.IO){accountVault.clearAdmin()};account=null;adminMode=false}
@@ -309,7 +313,8 @@ private fun WishPlanet() {
                     confirmButton = { TextButton(onClick = { execute(action) }, enabled = !busy) { Text("确认") } },
                     dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } })
             }
-            val canAct = !busy && pending == null && confirmation == null && session.isNotBlank()
+            wheelResult?.let{outcome -> WheelResultDialog(outcome){wheelResult=null} }
+            val canAct = !busy && pending == null && confirmation == null && wheelResult == null && session.isNotBlank()
             val data = snapshot
             if (data == null) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(), verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -362,7 +367,7 @@ private fun WishPlanet() {
                     TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘") + if(data.admin) listOf("用户") else emptyList()
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘") + if(data.admin) listOf("用户") else emptyList()
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
@@ -409,7 +414,7 @@ private fun WishPlanet() {
                             }
                         }
                         1 -> {
-                            item { Text("全部商城奖励 · 价格及免费概率") }
+                            item { Text("全部商城奖励 · 价格及免费概率"); TextButton(onClick={tab=12}){Text("开启心愿推荐转盘")} }
                             items(prizes) { p -> Panel {
                                 Text(p.optString("name"), fontWeight = FontWeight.Bold)
                                 Text(p.optInt("points").toString() + " 积分")
@@ -436,7 +441,7 @@ private fun WishPlanet() {
                         }
                         2 -> {
                             item { Text("心愿共用余额，兑换后其他进度同步减少。") }
-                            if (!data.admin) item { WishEditor(prizes, canAct, ::propose) }
+                            if (!data.admin) item { WishEditor(prizes, canAct, ::propose); TextButton(onClick={tab=12}){Text("随机心愿推荐")} }
                             items(data.progress.optJSONArray("wishes").objects()) { w ->
                                 Panel {
                                     Text(w.optJSONObject("prize")?.optString("name") ?: "心愿", fontWeight = FontWeight.Bold)
@@ -452,7 +457,7 @@ private fun WishPlanet() {
                         }
                         3 -> {
                             val catalog = data.cards.optJSONArray("catalog").objects().associateBy { it.optInt("code") }
-                            item { Text("已获得的道具") }
+                            item { Text("已获得的道具"); TextButton(onClick={tab=12}){Text("开启道具推荐转盘")} }
                             items(data.cards.optJSONArray("inventory").objects()) { card ->
                                 Panel { Text(catalog[card.optInt("code")]?.optString("name") ?: "道具")
                                     Text(card.optString("state")) }
@@ -517,14 +522,14 @@ private fun WishPlanet() {
                             }
                         }
                         7 -> {
-                            item { GamePlanEditor(data.admin,data.cards,data.plans,data.rules,canAct,::propose) }
+                            item { GamePlanEditor(data.admin,data.cards,data.plans,data.rules,canAct,::propose); TextButton(onClick={tab=12}){Text("开启契约或道具推荐转盘")} }
                             items(data.plans.objects(),key={"plan-"+it.optString("match_id")}) { plan ->
                                 GamePlanRecord(plan,canAct,::propose)
                             }
                         }
                         8 -> {
                             if(data.admin) item { ChallengeEditor(data.latestMatch,data.rules,canAct,::propose) }
-                            item { Text("趣味挑战记录",fontWeight=FontWeight.Bold) }
+                            item { Text("趣味挑战记录",fontWeight=FontWeight.Bold); TextButton(onClick={tab=12}){Text("挑战推荐转盘")} }
                             if(data.offers.length()==0) item { Text("暂无挑战") }
                             items(data.offers.objects(),key={"offer-"+it.optString("match_id")}) { offer ->
                                 ChallengeRecord(offer,data.rules,data.admin,canAct,::propose)
@@ -532,7 +537,7 @@ private fun WishPlanet() {
                         }
                         9 -> {
                             val hasOpenPlan=data.plans.objects().any { it.optString("state")=="open" }
-                            item { Text("虚拟藏宝阁 · 自愿收藏",fontWeight=FontWeight.Bold) }
+                            item { Text("虚拟藏宝阁 · 自愿收藏",fontWeight=FontWeight.Bold); TextButton(onClick={tab=12}){Text("收藏推荐转盘")} }
                             if(data.vault.length()==0) item { Text("暂无虚拟收藏凭证") }
                             items(data.vault.objects(),key={"vault-"+it.optString("id")}) { entry ->
                                 VaultRecord(entry,data.admin,hasOpenPlan,canAct,::propose)
@@ -575,6 +580,9 @@ private fun WishPlanet() {
                             }
                         }
                         12 -> {
+                            item { ChoiceWheelPanel(data.wheelChoices,data.admin,data.plans.objects().any{it.optString("state")=="open"},canAct,{tab=it},::propose) }
+                        }
+                        13 -> {
                             if(data.admin) {
                                 val profiles=data.accounts.objects()
                                 val bound=profiles.any{it.optString("state")=="active"}
