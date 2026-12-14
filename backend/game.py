@@ -153,6 +153,14 @@ def register(app, rules, auth, permit, tx, once, wallet, public_wallet, change, 
             if not row: fail(409,'plan not open')
             release(c,row['card_id']);c.execute("UPDATE game_plans SET state='cancelled' WHERE match_id=?",(match_id,));return {'state':'cancelled'}
         return once(role,key,{'op':'game_cancel','match_id':match_id},f)
+    @app.get('/game/latest-match')
+    def latest_match(role=Depends(auth)):
+        with tx() as c:
+            row=get(c,'SELECT id,earned,detail FROM matches ORDER BY rowid DESC LIMIT 1')
+            if not row: return {'match':None,'can_offer':False}
+            detail=json.loads(row['detail'])
+            return {'match':{'id':row['id'],'kills':detail['kills'],'rank':detail['rank'],'earned':row['earned']},
+                    'can_offer':not bool(get(c,'SELECT 1 FROM game_offers WHERE match_id=?',(row['id'],)))}
     @app.post('/admin/game/offers')
     def offer(body:Offer,key:str=Header(alias='Idempotency-Key'),role=Depends(auth)):
         permit(role,'admin')
