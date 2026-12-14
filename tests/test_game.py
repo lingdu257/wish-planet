@@ -736,7 +736,8 @@ def test_inventory_twelve_and_three_same_kind_limits_include_reserved_cards(c):
     for i in range(3):
         assert buy(c,7,f'inventory-same-{i}').status_code==200
     assert buy(c,7,'inventory-same-fourth').status_code==409
-    for code in (1,2,3,4,5,6,8,12,13):
+    # The three matches also issued five free milestone cards; four purchases fill 12.
+    for code in (1,2,3,4):
         assert buy(c,code,f'inventory-fill-{code}').status_code==200
     inventory=get(c,'/game/cards')['inventory']
     assert len(inventory)==12
