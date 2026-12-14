@@ -10,8 +10,8 @@ android {
         applicationId = "top.jianpushibie.wishplanet"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0-dev"
+        versionCode = 7
+        versionName = "0.7.0-dev"
     }
     buildFeatures { compose = true }
     compileOptions {
