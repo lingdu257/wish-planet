@@ -48,7 +48,10 @@ private data class Snapshot(
     val progress: JSONObject,
     val orders: JSONArray,
     val cards: JSONObject,
-    val draws: JSONArray
+    val draws: JSONArray,
+    val fees: JSONArray,
+    val refunds: JSONArray,
+    val plans: JSONArray
 ) {
     val admin get() = wallet.has("budget")
 }
@@ -89,7 +92,8 @@ private class ReadApi(base: String, private val token: String) {
     suspend fun load(): Snapshot = withContext(Dispatchers.IO) {
         Snapshot(JSONObject(get("/wallet")), JSONObject(get("/rules")),
             JSONObject(get("/progress")), JSONArray(get("/orders")),
-            JSONObject(get("/game/cards")), JSONArray(get("/draws")))
+            JSONObject(get("/game/cards")), JSONArray(get("/draws")),
+            JSONArray(get("/fees")), JSONArray(get("/refunds")), JSONArray(get("/game/plans")))
     }
 }
 
@@ -179,7 +183,7 @@ private fun WishPlanet() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发版 · RC7", color = MaterialTheme.colorScheme.secondary)
+            Text("原生安卓开发版 · RC8", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -223,7 +227,7 @@ private fun WishPlanet() {
                     TextButton(onClick = { snapshot = null; token = ""; tab = 0; notice = ""; error = "" }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","照片")
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","照片","费用","计划")
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
@@ -354,6 +358,23 @@ private fun WishPlanet() {
                             }
                         }
                         6 -> item { PhotoSharePage(data.admin, canAct) }
+                        7 -> {
+                            item { FeeIntro(data.admin,data.wallet.optInt("heart"),canAct,::propose) }
+                            item { Text("陪玩费记录",fontWeight=FontWeight.Bold) }
+                            items(data.fees.objects(),key={"fee-"+it.optString("id")}) { fee ->
+                                FeeRecord(fee,data.admin,canAct,::propose)
+                            }
+                            item { Text("退款记录",fontWeight=FontWeight.Bold) }
+                            items(data.refunds.objects(),key={"refund-"+it.optString("id")}) { refund ->
+                                RefundRecord(refund,data.admin,canAct,::propose)
+                            }
+                        }
+                        8 -> {
+                            item { GamePlanEditor(data.admin,data.cards,data.plans,data.rules,canAct,::propose) }
+                            items(data.plans.objects(),key={"plan-"+it.optString("match_id")}) { plan ->
+                                GamePlanRecord(plan,canAct,::propose)
+                            }
+                        }
                     }
                 }
             }
