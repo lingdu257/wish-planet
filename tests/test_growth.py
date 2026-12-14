@@ -108,3 +108,20 @@ def test_growth_event_rows_cannot_be_updated_or_deleted(tmp_path):
             db.execute("UPDATE growth_events SET payload='{}' WHERE id=1")
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("DELETE FROM growth_events WHERE id=1")
+
+
+def test_contract_challenge_and_vault_events_are_source_triggered(c):
+    assert post(c,'/game/plans',{'match_id':'growth-contract-0002','tier':1},'growth-contract-plan').status_code==200
+    assert match(c,2,3,100).status_code==200
+    assert post(c,'/admin/game/offers',{'match_id':'growth-challenge-0003','level':1,'reason':'optional_challenge','task':0},'growth-offer','admin').status_code==200
+    assert post(c,'/game/offers/growth-challenge-0003/choose',{'choice':'entertainment'},'growth-challenge-choose').status_code==200
+    assert post(c,'/game/offers/growth-challenge-0003/finish',{'completed':True},'growth-challenge-finish').status_code==200
+    assert match(c,4,0,100).status_code==200
+    assert post(c,'/admin/game/offers',{'match_id':'growth-match-0004','level':2,'reason':'optional_challenge','task':12},'growth-vault-offer','admin').status_code==200
+    chosen=post(c,'/game/offers/growth-match-0004/choose',{'choice':'virtual_collection'},'growth-vault-choose').json()
+    assert post(c,'/game/plans',{'match_id':'growth-vault-0005','tier':0,'vault_id':chosen['virtual_collection']},'growth-vault-plan').status_code==200
+    assert match(c,5,6,100).status_code==200
+    rows=events(c,limit=100)
+    assert any(x['event_type']=='contract_completed' for x in rows)
+    assert any(x['event_type']=='challenge_completed' for x in rows)
+    assert any(x['event_type']=='vault_restored' for x in rows)
