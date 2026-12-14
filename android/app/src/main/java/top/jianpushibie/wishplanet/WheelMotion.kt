@@ -1,5 +1,6 @@
 package top.jianpushibie.wishplanet
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -15,6 +16,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.nativeCanvas
+import android.graphics.Paint
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,6 +40,19 @@ internal fun WheelGraphic(labels:List<String>,angle:Float,modifier:Modifier=Modi
         rotate(angle,c) {
             for(i in 0 until n) drawArc(wheelColors[i%wheelColors.size],start+i*360f/n,360f/n-1.2f,true,
                 Offset(c.x-radius,c.y-radius),Size(radius*2,radius*2))
+            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color=android.graphics.Color.WHITE
+                textAlign=Paint.Align.CENTER
+                textSize=(radius * if(n>16) .085f else .13f).coerceAtLeast(9f)
+                typeface=android.graphics.Typeface.DEFAULT_BOLD
+            }
+            for(i in labels.indices) {
+                val a=Math.toRadians((-90f+i*360f/n).toDouble())
+                val label=if(n>16)(i+1).toString() else labels[i].take(if(n<=6)6 else 3)
+                val x=c.x+(radius*.69f*cos(a)).toFloat()
+                val y=c.y+(radius*.69f*sin(a)).toFloat()-(paint.ascent()+paint.descent())/2f
+                drawContext.canvas.nativeCanvas.drawText(label,x,y,paint)
+            }
             drawCircle(Color.White,radius*.20f,c)
             drawCircle(Color(0xFFC9B3DB),radius*.11f,c)
         }
@@ -62,13 +80,56 @@ internal fun WheelResultDialog(result:WheelOutcome,close:()->Unit) {
     }
     AlertDialog(onDismissRequest={if(done)close()},title={Text(if(result.designated)"管理员指定" else "幸运转盘")},
         text={
-            Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.animateContentSize(tween(180)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 if(!result.designated) {
                     WheelGraphic(result.labels,rotation.value,Modifier.fillMaxWidth())
-                    Text(result.labels.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
+                    Text(if(result.labels.size<=12)result.labels.joinToString(" · ") else "共 "+result.labels.size+" 个选项",style=MaterialTheme.typography.bodySmall)
+                    Text("奖项示意 · 扇区大小不代表概率",style=MaterialTheme.typography.bodySmall)
                 }
                 Text(if(done)result.title else "转盘旋转中",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 if(done)Text(result.detail)
             }
         },confirmButton={Button(enabled=done,onClick=close){Text("完成")}})
+}
+
+internal val settlementLabels=listOf("真心话")+(1..10).map{"+$it"}
+
+internal fun outcomeFor(path:String,body:org.json.JSONObject,result:org.json.JSONObject,
+                        rules:org.json.JSONObject?):WheelOutcome? {
+    if(path=="/spin/claim") {
+        val truth=result.optString("kind")=="truth"
+        val pts=result.optInt("points")
+        return WheelOutcome(settlementLabels,if(truth)0 else pts,
+            if(truth)"真心话 · "+(if(result.optString("asker")=="admin")"老板提问" else "陪玩提问") else "+$pts 积分",
+            if(truth)"进入本局记录，开启第二轮选题转盘。" else "已入账 "+result.optInt("credited")+" 分")
+    }
+    if(path.startsWith("/spin/")&&path.endsWith("/topic")) {
+        val q=result.optInt("question",-1)
+        if(q !in truthQuestions.indices)return null
+        return WheelOutcome(truthThemes,q/10,truthQuestions[q],
+            if(result.optString("mode")=="designated")"指定题目" else "随机选题",result.optString("mode")=="designated")
+    }
+    if(path=="/draw/free"||path=="/draw/custom") {
+        val name=result.optJSONObject("prize")?.optString("name").orEmpty()
+        return WheelOutcome(listOf("奖励","未中"),if(name.isBlank())1 else 0,
+            name.ifBlank{"本次未中"},if(name.isNotBlank()&&path=="/draw/custom")"获得兑换机会，兑换另行确认。" else "以服务器记录为准。")
+    }
+    if(path=="/wheel/recommend") {
+        val list=result.optJSONArray("options") ?: return null
+        val labels=(0 until list.length()).map{list.optJSONObject(it)?.optString("label").orEmpty()}
+        val index=(0 until list.length()).firstOrNull{list.optJSONObject(it)?.optString("value")==result.optString("value")} ?: return null
+        return WheelOutcome(labels,index,result.optString("label"),"推荐内容，确认后使用。",result.optString("mode")=="designated")
+    }
+    if(path=="/admin/game/offers") {
+        val groups=rules?.optJSONArray("penalties") ?: return null
+        val level=result.optInt("level",body.optInt("level",1))
+        if(level !in 1..groups.length())return null
+        val list=groups.optJSONArray(level-1) ?: return null
+        val offset=(0 until level-1).sumOf{groups.optJSONArray(it)?.length()?:0}
+        val index=result.optInt("task",-1)-offset
+        if(index !in 0 until list.length())return null
+        val labels=(0 until list.length()).map{list.optString(it)}
+        return WheelOutcome(labels,index,labels[index],"自愿挑战邀请",body.has("task"))
+    }
+    return null
 }
