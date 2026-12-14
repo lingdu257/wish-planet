@@ -63,6 +63,8 @@ private data class Snapshot(
 private fun JSONArray?.objects(): List<JSONObject> =
     if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
+private class SessionRequired : Exception()
+
 private class ReadApi(base: String, private val token: String) {
     private val root: String
     init {
@@ -79,6 +81,7 @@ private class ReadApi(base: String, private val token: String) {
             c.readTimeout = 12000
             c.setRequestProperty("Authorization", "Bearer $token")
             c.setRequestProperty("Accept", "application/json")
+            if (c.responseCode == 401) throw SessionRequired()
             if (c.responseCode != 200) throw IllegalStateException("HTTP " + c.responseCode)
             c.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
                 val result = StringBuilder()
@@ -105,7 +108,8 @@ private class ReadApi(base: String, private val token: String) {
 @Composable
 private fun WishPlanet() {
     var base by remember { mutableStateOf("") }
-    var token by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") } // role login code
+    var session by remember { mutableStateOf("") }
     var snapshot by remember { mutableStateOf<Snapshot?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -122,7 +126,9 @@ private fun WishPlanet() {
     fun execute(action: PendingAction) {
         if (busy || (pending != null && pending != action)) return
         val address = base
-        val credential = token
+        if (session.isBlank()) { error = "请先重新登录，原请求仍保留。"; return }
+        val credential = session
+        val loginCode = token
         pending = action
         confirmation = null
         busy = true
@@ -130,7 +136,7 @@ private fun WishPlanet() {
         notice = ""
         scope.launch {
             try {
-                val store = ActionStore(context, address, credential)
+                val store = ActionStore(context, address, loginCode)
                 withContext(Dispatchers.IO) { store.save(action) }
                 when (val reply = sendAction(address, credential, action)) {
                     is ActionReply.Success -> {
@@ -151,6 +157,7 @@ private fun WishPlanet() {
                         notice = receipt
                         try { snapshot = ReadApi(address, credential).load() }
                         catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: SessionRequired) { session = ""; snapshot = null; error = "操作已确认成功；会话过期，请重新登录。" }
                         catch (_: Exception) { error = "操作已确认成功，但刷新失败；请刷新，不要重复提交。"; snapshot = null }
                     }
                     is ActionReply.Rejected -> {
@@ -160,6 +167,7 @@ private fun WishPlanet() {
                         error = receipt
                         snapshot = null
                     }
+                    ActionReply.SessionExpired -> { session = ""; snapshot = null; error = "会话已失效。请重新登录后重试原请求。" }
                     ActionReply.Uncertain -> error = "结果暂未确认。请使用原请求编号重试，不要重新发起交易。"
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -173,22 +181,38 @@ private fun WishPlanet() {
         error = ""
         scope.launch {
             try {
+                if(session.isBlank()) session = loginSession(base, token)
                 val store = ActionStore(context, base, token)
                 val (stored, receipt) = withContext(Dispatchers.IO) { store.read() to store.lastReceipt() }
                 pending = stored
                 if (receipt.isNotBlank()) notice = "最近回执：" + receipt
-                snapshot = ReadApi(base, token).load()
+                snapshot = ReadApi(base, session).load()
             }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { snapshot = null; error = "连接未成功，请检查 HTTPS 地址、授权及服务器状态。" }
+            catch (_: SessionRequired) { session = ""; snapshot = null; error = "会话已失效，请重新登录。" }
+            catch (_: Exception) { snapshot = null; error = "连接未成功，请检查 HTTPS 地址、登录码及服务器状态。" }
             finally { busy = false }
+        }
+    }
+    fun disconnect() {
+        if(busy) return
+        val address=base
+        val active=session
+        busy=true
+        scope.launch {
+            try {
+                val confirmed=active.isBlank() || logoutSession(address,active)
+                error=if(confirmed) "" else "本机已退出，服务端会话撤销未确认；重新登录会使旧会话失效。"
+            } finally {
+                pending=null; confirmation=null; snapshot=null; token=""; session=""; tab=0; notice=""; busy=false
+            }
         }
     }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发版 · RC11", color = MaterialTheme.colorScheme.secondary)
+            Text("原生安卓开发版 · RC12", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -196,10 +220,8 @@ private fun WishPlanet() {
                 Panel {
                     Text("待确认操作：" + action.label, fontWeight = FontWeight.Bold)
                     Text("仅使用原请求编号重试。")
-                    Button(onClick = { execute(action) }, enabled = !busy) { Text("重试原请求") }
-                    TextButton(onClick = {
-                        pending = null; snapshot = null; token = ""; tab = 0; notice = ""; error = ""
-                    }, enabled = !busy) { Text("退出连接（保留已保存的请求）") }
+                    Button(onClick = { execute(action) }, enabled = !busy && session.isNotBlank()) { Text("重试原请求") }
+                    TextButton(onClick = { disconnect() }, enabled = !busy) { Text("退出登录（保留已保存的请求）") }
                 }
             }
             confirmation?.let { action ->
@@ -208,19 +230,19 @@ private fun WishPlanet() {
                     confirmButton = { TextButton(onClick = { execute(action) }, enabled = !busy) { Text("确认") } },
                     dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } })
             }
-            val canAct = !busy && pending == null && confirmation == null
+            val canAct = !busy && pending == null && confirmation == null && session.isNotBlank()
             val data = snapshot
             if (data == null) {
                 Panel {
-                    Text("连接测试服务器", fontWeight = FontWeight.Bold)
-                    Text("仅限你有权访问的服务器。开发令牌只保存在当前会话，不写入磁盘。")
-                    OutlinedTextField(base, { base = it }, label = { Text("HTTPS API 地址") },
+                    Text("登录心愿乐园", fontWeight = FontWeight.Bold)
+                    Text("使用各自的独立登录码。角色由服务端验证，登录码和会话凭据只保存在运行内存中。")
+                    OutlinedTextField(base, { base = it; session = "" }, label = { Text("HTTPS API 地址") },
                         singleLine = true, enabled = !busy && pending == null, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(token, { token = it }, label = { Text("开发访问令牌") },
+                    OutlinedTextField(token, { token = it; session = "" }, label = { Text("角色登录码") },
                         singleLine = true, enabled = !busy && pending == null, visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth())
                     Button(onClick = { refresh() }, enabled = !busy && base.isNotBlank() && token.length >= 32,
-                        modifier = Modifier.fillMaxWidth()) { Text(if (busy) "正在读取…" else "连接并读取") }
+                        modifier = Modifier.fillMaxWidth()) { Text(if (busy) "正在连接…" else if(session.isBlank()) "登录" else "重新读取") }
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("战绩采用手动录入，无需提交截图。真实交易以服务器确认结果为准。")
@@ -229,7 +251,7 @@ private fun WishPlanet() {
                     Text(if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
                         modifier = Modifier.weight(1f))
                     TextButton(onClick = { refresh() }, enabled = !busy) { Text("刷新") }
-                    TextButton(onClick = { snapshot = null; token = ""; tab = 0; notice = ""; error = "" }, enabled = !busy && pending == null) { Text("退出") }
+                    TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息")
@@ -287,9 +309,19 @@ private fun WishPlanet() {
                                     val reward = data.wallet.optInt("battle") + data.wallet.optInt("promo")
                                     val price = p.optInt("points")
                                     Button(enabled = canAct && reward >= price, onClick = {
-                                        propose("/shop/exchange", JSONObject().put("prize_id",p.optString("id")).put("use_heart",false), "兑换 " + p.optString("name") + "，消耗 " + price + " 奖励积分")
+                                        propose("/shop/exchange", JSONObject().put("prize_id",p.optString("id")).put("use_heart",false).put("expected_price",price).put("expected_heart",0), "兑换 " + p.optString("name") + "，消耗 " + price + " 奖励积分")
                                     }) { Text("奖励积分兑换") }
-                                    if (reward < price) Text("还差 " + (price-reward) + " 奖励积分；本版暂不使用心愿本金。")
+                                    if (reward < price) {
+                                        val short=price-reward
+                                        Text("还差 $short 奖励积分。")
+                                        if(data.wallet.optInt("heart")>=short) {
+                                            OutlinedButton(enabled=canAct,onClick={
+                                                propose("/shop/exchange",JSONObject().put("prize_id",p.optString("id"))
+                                                    .put("use_heart",true).put("expected_price",price).put("expected_heart",short),
+                                                    "兑换 "+p.optString("name")+"：总价 $price 分，使用 $reward 奖励积分和 $short 心愿本金积分（¥"+(short/10)+"."+(short%10)+"）。余额变化需重新确认。")
+                                            }){Text("自愿使用 $short 本金积分补足")}
+                                        }
+                                    }
                                 }
                             } }
                         }
