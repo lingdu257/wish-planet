@@ -194,7 +194,7 @@ def test_rare_catalog_is_visible_but_not_sold(c):
     assert len(rare)==8 and len({r['id'] for r in rare})==8
     assert [r['rarity'] for r in rare]==['SR','SR','SSR','SSR','SSR','SSR','UR','UR']
     assert all(not r['paid'] for r in rare)
-    assert {r['id'] for r in rare if r['availability']=='milestone_only'}=={'R01','R02','R06','R08'}
+    assert {r['id'] for r in rare if r['availability']=='milestone_only'}=={'R01','R02','R03','R06','R07','R08'}
     assert buy(c,24,'rare-not-sold').status_code==422
 
 
@@ -502,3 +502,43 @@ def test_rare_coupons_atomic_free_or_discounted_order(c,monkeypatch,code,prize,p
     assert post(c,f'/admin/orders/{oid}/fulfill','admin','rare-coupon-fulfill').status_code==200
     assert card(c,ident)['state']=='used'
     assert rare_claim(c,code,'rare-coupon-reclaim').status_code==409
+
+
+def test_double_contract_distinct_goals_and_no_extra_reward_return(c,monkeypatch):
+    monkeypatch.setitem(__import__('backend.game',fromlist=['RARE_MILESTONES']).RARE_MILESTONES,26,1)
+    match(c,1,kills=0,rank=100)
+    ident=rare_claim(c,26,'rare-double-claim').json()['card_id']
+    assert plan(c,2,tier=1,card_id=ident,extra_tier=1).status_code==422
+    assert plan(c,3,tier=1,extra_tier=2).status_code==422
+    assert plan(c,4,tier=1,card_id=ident).status_code==422
+    assert plan(c,5,tier=1,card_id=ident,extra_tier=3).status_code==200
+    result=match(c,5,kills=3,rank=100).json()
+    assert result['game']['contract_bonus']==3 and result['game']['second_contract']['success'] is False
+    assert card(c,ident)['state']=='owned'
+    assert plan(c,6,tier=1,card_id=ident,extra_tier=2).status_code==200
+    assert post(c,'/game/plans/match-id-0006/cancel',key='rare-double-cancel').status_code==200
+    assert card(c,ident)['state']=='owned'
+    assert plan(c,7,tier=1,card_id=ident,extra_tier=2).status_code==200
+    result=match(c,7,kills=5,rank=100).json()
+    assert result['earned']==13
+    assert result['game']['second_contract']=={'tier':2,'success':True,'bonus':5}
+    assert card(c,ident)['state']=='used'
+
+
+def test_dream_chest_free_single_open_and_replay(c,monkeypatch):
+    monkeypatch.setitem(__import__('backend.game',fromlist=['RARE_MILESTONES']).RARE_MILESTONES,30,1)
+    monkeypatch.setattr('backend.game.randbelow',lambda n:0)
+    match(c,1,kills=0,rank=100)
+    ident=rare_claim(c,30,'rare-dream-claim').json()['card_id']
+    before=get(c,'/wallet')
+    body={'card_id':ident}
+    assert plan(c,2,card_id=ident).status_code==409
+    assert post(c,'/game/cards/rare-open','admin','rare-dream-admin',body).status_code==403
+    r=post(c,'/game/cards/rare-open',key='rare-dream-open',data=body)
+    assert r.status_code==200
+    assert r.json()['code']==1
+    assert card(c,ident)['state']=='used'
+    assert card(c,r.json()['card_id'])['source']=='rare_chest'
+    assert post(c,'/game/cards/rare-open',key='rare-dream-open',data=body).json()==r.json()
+    assert post(c,'/game/cards/rare-open',key='rare-dream-again',data=body).status_code==409
+    assert get(c,'/wallet')==before
