@@ -67,11 +67,11 @@ internal fun FeeRecord(fee: JSONObject, admin: Boolean, enabled: Boolean,
     Panel {
         Text("账单 " + yuan(cents), fontWeight = FontWeight.Bold)
         Text(stateLabel(state))
-        Text("现金：" + yuan(cents-selected*10) + " · 转换本金：$selected 分")
+        Text("现金：" + yuan(cents-selected*10) + " · 转换本金：$selected 积分")
         Text("编号：$id", style = MaterialTheme.typography.bodySmall)
         if(state == "settled") {
-            Text("已记录的本金剩余：" + fee.optInt("remaining") + " 分")
-            Text("赠送额度：" + fee.optInt("bonus") + " · 已释放：" + fee.optInt("released"))
+            Text("已记录的本金剩余：" + fee.optInt("remaining") + " 积分")
+            Text("赠送额度：" + fee.optInt("bonus") + " 积分 · 已释放：" + fee.optInt("released") + " 积分")
             Text("剩余本金明细可能包含待退款或待兑现的锁定额度；以首页可用余额为准。")
         }
         if(open && !safeId(id)) Text("旧账单编号格式不支持本版操作，请管理员核验。")
