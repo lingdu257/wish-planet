@@ -94,6 +94,10 @@ internal fun ChallengeRecord(row:JSONObject,rules:JSONObject,admin:Boolean,enabl
                     propose("$path/choose",JSONObject().put("choice","virtual_collection").put("shield",false),
                         "生成可免费解除的虚拟收藏凭证，不涉及真实财物或现金。")
                 }){Text("改为虚拟收藏挑战")}
+                if(level==4) TextButton(enabled=enabled,onClick={
+                    propose("$path/choose",JSONObject().put("choice","virtual_collection_ssr").put("shield",false),
+                        "自愿选择SSR虚拟收藏：淘汰至少12人并吃鸡，可免费解除，不涉及真实财物。")
+                }){Text("选择SSR收藏挑战")}
             }
         }
         if(!admin&&safe&&state=="accepted"){
@@ -114,17 +118,17 @@ internal fun VaultRecord(row:JSONObject,admin:Boolean,hasOpenPlan:Boolean,enable
     val id=row.optString("id")
     val level=row.optString("level")
     val state=row.optString("state")
-    val goal=when(level){"N"->"淘汰至少6人";"R"->"淘汰至少8人，前5名";"SR"->"淘汰至少10人，前3名";else->"未知目标"}
+    val goal=when(level){"N"->"淘汰至少6人";"R"->"淘汰至少8人，前5名";"SR"->"淘汰至少10人，前3名";"SSR"->"淘汰至少12人，吃鸡";else->"未知目标"}
     var nextId by remember(id){mutableStateOf(UUID.randomUUID().toString())}
     val discount=cards.optJSONArray("inventory").records().firstOrNull{it.optInt("code")==13&&it.optString("state")=="owned"}
-    val discountedGoal=when(level){"N"->"淘汰至少5人";"R"->"淘汰至少6人，前5名";"SR"->"淘汰至少7人，前3名";else->""}
+    val discountedGoal=when(level){"N"->"淘汰至少5人";"R"->"淘汰至少6人，前5名";"SR"->"淘汰至少7人，前3名";"SSR"->"淘汰至少9人，吃鸡";else->""}
     Panel {
         Text(row.optString("title"),fontWeight=FontWeight.Bold)
         Text(when(state){"open"->"待恢复";"restored"->"已恢复";"released"->"已解除";else->"未知状态"})
         Text("恢复目标：$goal")
         Text("仅虚拟凭证；失败不增加惩罚，可随时免费解除。")
         if(!admin&&state=="open"&&id.matches(Regex("[A-Za-z0-9_-]{8,128}"))){
-            Button(enabled=enabled&&!hasOpenPlan&&level in listOf("N","R","SR"),onClick={
+            Button(enabled=enabled&&!hasOpenPlan&&level in listOf("N","R","SR","SSR"),onClick={
                 propose("/game/plans",JSONObject().put("match_id",nextId).put("tier",0).put("vault_id",id),
                     "下一局恢复虚拟收藏：$goal。失败无额外扣分。")
             },modifier=Modifier.fillMaxWidth()){Text(if(hasOpenPlan)"已有下一局计划" else "下一局恢复")}
