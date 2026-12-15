@@ -116,6 +116,27 @@ def launch():
     time.sleep(2)
 
 
+def set_rotation(rotation):
+    shell("settings", "put", "system", "accelerometer_rotation", "0")
+    shell("settings", "put", "system", "user_rotation", str(rotation))
+    shell("wm", "user-rotation", "lock", str(rotation))
+    time.sleep(3)
+
+
+def assert_orientation(landscape):
+    root = dump()
+    bounds = re.findall(r"\d+", root.get("bounds", ""))
+    if len(bounds) != 4:
+        raise AssertionError("Cannot read emulator display bounds")
+    x1, y1, x2, y2 = map(int, bounds)
+    width, height = x2 - x1, y2 - y1
+    assert (width > height) == landscape, (
+        "Emulator orientation mismatch: expected "
+        + ("landscape" if landscape else "portrait")
+        + f", actual display bounds {width}x{height}, rotation={root.get('rotation')}"
+    )
+
+
 def capture_gfxinfo(label):
     raw = shell("dumpsys", "gfxinfo", PACKAGE)
     (OUT / ("gfxinfo-" + label + ".txt")).write_text(raw, encoding="utf-8")
@@ -139,8 +160,7 @@ def capture_gfxinfo(label):
 
 
 def main():
-    shell("settings", "put", "system", "accelerometer_rotation", "0")
-    shell("settings", "put", "system", "user_rotation", "0")
+    set_rotation(0)
     shell("settings", "put", "system", "font_scale", "1.0")
     launch()
     assert_alive()
@@ -175,8 +195,8 @@ def main():
     assert_alive()
     screenshot("05-resume")
 
-    shell("settings", "put", "system", "user_rotation", "1")
-    time.sleep(3)
+    set_rotation(1)
+    assert_orientation(True)
     assert_alive()
     screenshot("06-landscape")
 
@@ -226,7 +246,8 @@ def main():
     assert visible_contains("创建账单"), "Fee submit button is not reachable after keyboard dismissal"
     screenshot("09-keyboard-dismissed")
 
-    shell("settings", "put", "system", "user_rotation", "0")
+    set_rotation(0)
+    assert_orientation(False)
     shell("settings", "put", "system", "font_scale", "1.3")
     time.sleep(3)
     assert_alive()
@@ -248,4 +269,5 @@ if __name__ == "__main__":
     finally:
         shell("input", "keyevent", "KEYCODE_BACK")
         shell("settings", "put", "system", "font_scale", "1.0")
+        shell("wm", "user-rotation", "lock", "0")
         shell("settings", "put", "system", "user_rotation", "0")
