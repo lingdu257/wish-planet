@@ -18,7 +18,7 @@ internal fun choiceTitle(kind:String):String=when(kind){
 
 @Composable
 internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,enabled:Boolean,
-                             goTo:(Int)->Unit,propose:(String,JSONObject,String)->Unit) {
+                             goTo:(Int)->Unit,propose:(String,JSONObject,String)->Unit,allowAdminPreset:Boolean=true) {
     val categories=feed.optJSONArray("categories").choiceRows()
     var kind by remember{mutableStateOf("gift")}
     val category=categories.firstOrNull{it.optString("kind")==kind}
@@ -48,7 +48,7 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
             Text("下一次 · 管理员指定",color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
             Text(preset.optString("label"))
         }
-        if(admin) {
+        if(admin && allowAdminPreset) {
             Box {
                 OutlinedButton(enabled=enabled&&options.isNotEmpty(),onClick={open=true},modifier=Modifier.fillMaxWidth()){
                     Text(selectedRow?.optString("label")?:"设置下一次指定内容")
@@ -66,6 +66,8 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
             OutlinedButton(enabled=enabled&&preset!=null,onClick={
                 propose("/admin/wheel/preset",JSONObject().put("kind",kind).put("value",JSONObject.NULL),"恢复随机推荐")
             }){Text("恢复随机")}
+        }else if(admin) {
+            Text("管理员指定玩法请在管理中心统一设置。",style=MaterialTheme.typography.bodySmall)
         }else{
             Button(enabled=enabled&&options.isNotEmpty(),onClick={
                 propose("/wheel/recommend",JSONObject().put("kind",kind).put("mode","random"),"开启"+choiceTitle(kind)+"随机推荐转盘")
