@@ -42,8 +42,8 @@ def test_account_activation_is_audited_and_phone_is_admin_only(tmp_path):
         {'phone':'+8613800138000'}).status_code==200
     rows=c.get('/admin/audit',headers=h('admin')).json()['events']
     row=next(x for x in rows if x['action']=='account_activate')
-    assert row['target']=='+8613800138000'
-    assert row['request']['phone']=='+8613800138000'
+    assert row['target']=='+86****8000'
+    assert 'phone' not in row['request']
     assert c.get('/admin/audit',headers=h()).status_code==403
     assert c.get('/admin/accounts',headers=h()).status_code==403
     assert c.get('/admin/accounts',headers=h('admin')).headers['cache-control']=='no-store'
@@ -66,3 +66,14 @@ def test_admin_audit_cursor_and_append_only(tmp_path):
             db.execute("UPDATE admin_audit SET target='tampered' WHERE rowid=1")
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("DELETE FROM admin_audit WHERE rowid=1")
+
+
+def test_truth_question_and_payment_references_are_not_copied_to_audit(tmp_path):
+    c=TestClient(create_app(tmp_path/'redacted.db','a'*40,'b'*40,100000))
+    response=post(c,'/spin/topic-preset','admin','truth-preset-audit',{'question':17})
+    assert response.status_code==200 and response.json()['question']==17
+    rows=c.get('/admin/audit',headers=h('admin')).json()['events']
+    row=next(x for x in rows if x['action']=='truth_preset')
+    assert row['request']=={'question_configured':True}
+    assert 'question' not in row['result']
+    assert '17' not in str(row['request'])+str(row['result'])
