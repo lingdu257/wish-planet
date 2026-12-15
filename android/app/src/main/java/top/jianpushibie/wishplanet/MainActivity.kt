@@ -619,7 +619,7 @@ private fun WishPlanet() {
                             }
                         }
                         11 -> {
-                            item { SettlementSpinHeader(data.spin,data.admin,canAct,::propose) }
+                            item { SettlementSpinHeader(data.spin,data.admin,canAct,::propose,showAdminControls=!data.admin) }
                             val results=data.spin.optJSONArray("history").objects()
                             if(results.isEmpty()) item { Text("暂无结算转盘记录") }
                             items(results,key={"spin-"+it.optString("match_id")}) { record ->
@@ -627,7 +627,7 @@ private fun WishPlanet() {
                             }
                         }
                         12 -> {
-                            item { ChoiceWheelPanel(data.wheelChoices,data.admin,data.plans.objects().any{it.optString("state")=="open"},canAct,{tab=it},::propose) }
+                            item { ChoiceWheelPanel(data.wheelChoices,data.admin,data.plans.objects().any{it.optString("state")=="open"},canAct,{tab=it},::propose,allowAdminPreset=!data.admin) }
                         }
                         13 -> {
                             item { Text("积分流水 · 最近200笔",fontWeight=FontWeight.Bold) }
@@ -694,6 +694,10 @@ private fun WishPlanet() {
                         }
                         15 -> {
                             if(data.admin) {
+                                item { Text("管理员控制中心",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold) }
+                                item { Text("下一次玩法与真心话指定统一在此管理；每次保存、取消或账户关联均需二次确认并留痕。",style=MaterialTheme.typography.bodySmall) }
+                                item { SettlementSpinHeader(data.spin,true,canAct,::propose,showAdminControls=true) }
+                                item { ChoiceWheelPanel(data.wheelChoices,true,data.plans.objects().any{it.optString("state")=="open"},canAct,{tab=it},::propose,allowAdminPreset=true) }
                                 val profiles=data.accounts.objects()
                                 val bound=profiles.any{it.optString("state")=="active"}
                                 item { Panel {
