@@ -33,6 +33,22 @@ def visible(label):
     )
 
 
+def visible_contains(label):
+    return any(
+        label in n.get("text", "") or label in n.get("content-desc", "")
+        for n in dump().iter("node")
+    )
+
+
+def wait_visible_contains(label, timeout=6):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if visible_contains(label):
+            return True
+        time.sleep(0.4)
+    return False
+
+
 def tap(label):
     for n in dump().iter("node"):
         if n.get("text") == label or n.get("content-desc") == label:
@@ -142,8 +158,23 @@ def main():
 
     # Exercise a real editable field while the software keyboard is visible.
     tap("费用")
-    assert visible("陪玩费与心愿本金"), "Fee page did not open in landscape"
-    screenshot("07-fees-landscape")
+    time.sleep(1.2)
+    screenshot("07-fee-after-tab")
+    if not wait_visible_contains("陪玩费与心愿本金", timeout=4):
+        # A retained LazyColumn offset can place the first item above the viewport.
+        shell("input", "swipe", "1200", "250", "1200", "900", "350")
+        time.sleep(0.8)
+        screenshot("07-fee-after-scroll-to-top")
+    if not wait_visible_contains("陪玩费与心愿本金", timeout=4):
+        root = dump()
+        texts = [
+            n.get("text", "") for n in root.iter("node")
+            if n.get("text", "").strip()
+        ]
+        raise AssertionError(
+            "Fee page content not visible after tab selection; visible texts: "
+            + " | ".join(texts[:60])
+        )
     tap_contains("应付费用")
     ime = shell("dumpsys", "input_method")
     ime_visible = bool(
