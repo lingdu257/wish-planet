@@ -5,11 +5,11 @@
 - 阶段07最近主要代码提交：8ead88c01d15f3ee455245ffa44c4af2965c0189；其后仅追加审核构建工作流和阶段文档。
 - Android Kotlin compile-only：BUILD SUCCESSFUL in 21s（Run 49437956073）；只编译源码，无APK。
 - 后端回归：156 passed、1 warning（Run 49437227726）；阶段07未修改后端业务规则。
-- 内部审核APK：GitHub Actions Run 49438365663，Artifact `wish-planet-phase07-internal-review-apk`，ID 16833300283；Debug APK BUILD SUCCESSFUL in 36s，apksigner v2验证通过；SHA-256 `6e35e0751d1dd89bab091e7700fce33039f2651035b9649a50cf77cd6ffc948c`；artifact ZIP约8.6MB，2027-03-15到期。
+- 第一版审核APK（Artifact 16833300283）未隔离、连接现有API，已标记作废，禁止安装。最新安全只读预览APK：Run 49439896109，Artifact ID 16832523646；applicationId独立追加.review，应用名“心愿乐园·只读预览”，本地示例数据，不登录、不联网、不写入任何业务数据；Debug APK BUILD SUCCESSFUL in 36s，apksigner v2验证通过；SHA-256 `e20ac6281c5188d90f96644213be8137fe5f9af634605361db4b6aa251412317`；ZIP约8.65MB，2027-03-15到期。
 - 已完成：主导航无淡入淡出的双向spring位移；列表稳定key与切页滚动重置；全局IME避让和adjustResize；战绩额外区spring展开/收起；Wheel Paint复用；最多6路并发快照加载；HTTP 403/404/405/410明确拒绝；纪念册历史惰性列表。
 - 阶段07待完成：真机截图、帧率/掉帧、长列表滚动、键盘遮挡、横竖屏、字体放大、后台恢复与账号切换验证。源码编译和审核APK构建不能替代真机验收。
 - 阶段07完成度92%；项目累计：01–06合计74%，07为16%×92%=14.72%，08为0%，总计88.72%。
-- 审核APK是Debug签名，非正式发布包；应用API仍连接现有服务。真机验收只浏览页面、切换标签、滚动、弹出键盘和查看动画，不要确认任何会写入生产账本的交易、结算或账户关联操作。
+- 审核APK是Debug签名，非正式发布包；预览包使用本地示例数据，完全不连接API，所有业务提交被拦截；可安全切换管理端/陪玩端、滚动、打开菜单和输入框。真机验收仍需检查截图、帧率、键盘、横竖屏和后台恢复。
 - 不生成正式APK、不部署、不修改生产数据库、不合并main；阶段08再做正式安全审计、部署、release签名APK和回滚。
 - 主分支误写文件已立即删除回滚：main新增PHASE_06_ADMIN.md的提交84529c356d8d0f124c6337433e6a15840d9fe382，随后删除提交8cbf7531d0b50562a30dda7d89996c1424dbd6ff；与原main基线比较files=[]，树内容恢复，阶段06功能代码未合并main。详见WORKLOG.md。
 - 下一步：真机审核APK安装与视觉/性能验收；之后完成阶段07剩余验收，再进入阶段08。
