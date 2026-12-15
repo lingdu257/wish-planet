@@ -175,6 +175,11 @@ def main():
             "Fee page content not visible after tab selection; visible texts: "
             + " | ".join(texts[:60])
         )
+    if not wait_visible_contains("应付费用", timeout=2):
+        shell("input", "swipe", "1200", "1010", "1200", "790", "300")
+        time.sleep(0.8)
+        screenshot("07b-fee-form-scrolled")
+    assert visible_contains("应付费用"), "Fee amount field is not reachable in landscape"
     tap_contains("应付费用")
     ime = shell("dumpsys", "input_method")
     ime_visible = bool(
