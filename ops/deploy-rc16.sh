@@ -7,7 +7,7 @@ MODE=${1:---check}
 [[ $EUID == 0 ]] || { echo 'Please run with sudo.'; exit 2; }
 DOMAIN=jianpushibie.top
 PORT=18765
-REV=9aae1e1cbe28025d537ba9e149185e3c3c2eb6ab
+REV=26f8515bafc8cb97b5e79bed2177d8e315dc3dc1
 SITE=/etc/nginx/sites-available/hymn-studio-public-https.conf
 UNIT=/etc/systemd/system/wish-planet.service
 ZONE=/etc/nginx/conf.d/wish-planet-rate.conf
@@ -74,22 +74,23 @@ if [[ "$MODE" == --check ]]; then
 fi
 mkdir "$work/source" "$work/source/backend"
 base="https://raw.githubusercontent.com/lingdu257/wish-planet/$REV"
-for f in __init__.py accounts.py app.py fees.py game.py messages.py progress.py rules.json sessions.py spin.py wheel_choices.py; do
+for f in __init__.py accounts.py app.py fees.py game.py growth.py messages.py progress.py rules.json sessions.py spin.py wheel_choices.py; do
   curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "$base/backend/$f" -o "$work/source/backend/$f"
 done
 curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 "$base/requirements.txt" -o "$work/source/requirements.txt"
 (cd "$work/source" && sha256sum -c <<'SUM'
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  backend/__init__.py
-8817061ab33b16292e76b8a8039c0c79b9f3bf20b2650ef74c8f1024ba042bda  backend/accounts.py
-df1a66a8fc543791ec87c6d17811c812af339cf07df28e131fd32ce9da541b22  backend/app.py
+b393873e3b80b72ba2da65863caf8982c3dfab72101a869ea3b28d80d819548e  backend/accounts.py
+d6df892e31839b51ab2a93febdb51d393ebc7b3807fbb71c80066ec5a3899684  backend/app.py
 dab419400feb2222b81828dee96fa8fa9d6af384647eaf71daa921aab5c28995  backend/fees.py
-871841f19a94cd411ec918f36028d6072f38724773b31ca0846a0ea6b55dc722  backend/game.py
+975bdf5f2de8e70e0824b7525fbc7060d1ce854ac1f4cf1f853f4da3e371ff5f  backend/game.py
+932c642a6e53eac3e7f0006c281366981a0777657021fe0b09f994e42a53bc0d  backend/growth.py
 458dd1f250568a092b088f6646b1b5e6b57631f8ce3a14da506ef66fffb718ac  backend/messages.py
-4a62b4b16a0865cc78032c08140041995675c5cd1488b640d0ed3125e7bc287c  backend/progress.py
-ebf522c35030898b8b1feab65ced6588f1bd000ce73dcb0d04b87599e3b00ace  backend/rules.json
-cea84cd4d828fb11bc4235c90106a66731e1859769a3686b05bb3fd1d8cf1b26  backend/sessions.py
-de640f570d94cd0d6668b8828022e33932bb9664f3a54c315d89db96b5f71fd5  backend/spin.py
-0d0b87627af5ee74be20240d6cf17992a686b4bb6e3486666daa2701061a19a8  backend/wheel_choices.py
+2bb5f2432a7dec7840d0193e9241c0fcfec970ba9c516d31c61190c4415500f7  backend/progress.py
+b9a65ea9911ad7869a85966c849df9027eacd12d1416d7dca390bbc7670d81e5  backend/sessions.py
+19b0645276d17cc6438d7879adcc3bd3c73724651d140ec7276df5deec0ad6da  backend/spin.py
+7b1dc9392d4c60b47f123480f86555af55d89ab6d2a5f99b8b1b52bf2863a971  backend/wheel_choices.py
+2c314f8b189006c85b6609d6ce2c6805752d02793236f1443204a083b86de24e  backend/rules.json
 575b8df636e2aa2dbff630b193703a41d5147b79f4f23496e4104bed04ceada2  requirements.txt
 SUM
 )
