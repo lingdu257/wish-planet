@@ -63,7 +63,7 @@ private fun TopicPreset(spin:JSONObject,enabled:Boolean,propose:(String,JSONObje
 }
 @Composable
 internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
-                                  propose:(String,JSONObject,String)->Unit) {
+                                  propose:(String,JSONObject,String)->Unit,showAdminControls:Boolean=true) {
     val pending=spin.optInt("pending")
     val deferred=spin.optInt("deferred_points")
     Panel {
@@ -82,7 +82,8 @@ internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
             Button(enabled=enabled&&pending>0,onClick={
                 propose("/spin/claim",JSONObject(),"免费开启最早一局结算转盘；不扣积分。")
             },modifier=Modifier.fillMaxWidth()){Text("开启免费抽奖")}
-        } else { Text("由陪玩端开启抽奖；刷新可查看结果。"); TopicPreset(spin,enabled,propose) }
+        } else if(showAdminControls) { Text("由陪玩端开启抽奖；刷新可查看结果。"); TopicPreset(spin,enabled,propose) }
+        else Text("管理员指定题目请在管理中心统一设置。")
         if(deferred>0) {
             Text("待发放积分：$deferred · 超过当日/当周额度的奖励保留。")
             if(!admin) OutlinedButton(enabled=enabled,onClick={
