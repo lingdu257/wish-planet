@@ -30,13 +30,13 @@ private val wheelColors=listOf(Color(0xFF9571B4),Color(0xFF82AF9A),Color(0xFF84A
 internal data class WheelOutcome(val labels:List<String>,val index:Int,val title:String,val detail:String,val designated:Boolean=false)
 
 @Composable
-internal fun WheelGraphic(labels:List<String>,angle:Float,modifier:Modifier=Modifier) {
+internal fun WheelGraphic(labels:List<String>,angle:State<Float>,modifier:Modifier=Modifier) {
     val n=labels.size.coerceAtLeast(2)
     val textPaint=remember(n){Paint(Paint.ANTI_ALIAS_FLAG)}
     Box(modifier.aspectRatio(1f)) {
         // Draw the wheel once into its own graphics layer; animation updates only
         // the layer transform instead of rebuilding every sector and text label.
-        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = angle }) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = angle.value }) {
             val radius=size.minDimension*0.44f
             val c=center
             val start=-90f-180f/n
@@ -75,6 +75,7 @@ internal fun WheelGraphic(labels:List<String>,angle:Float,modifier:Modifier=Modi
 @Composable
 internal fun WheelResultDialog(result:WheelOutcome,close:()->Unit) {
     val rotation=remember(result){Animatable(0f)}
+    val rotationState=remember(rotation){rotation.asState()}
     var done by remember(result){mutableStateOf(result.designated)}
     LaunchedEffect(result) {
         if(!result.designated) {
@@ -88,7 +89,7 @@ internal fun WheelResultDialog(result:WheelOutcome,close:()->Unit) {
         text={
             Column(Modifier.animateContentSize(tween(180)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 if(!result.designated) {
-                    WheelGraphic(result.labels,rotation.value,Modifier.fillMaxWidth())
+                    WheelGraphic(result.labels,rotationState,Modifier.fillMaxWidth())
                     Text(if(result.labels.size<=12)result.labels.joinToString(" · ") else "共 "+result.labels.size+" 个选项 · 编号对应当前选项",style=MaterialTheme.typography.bodySmall)
                     Text("动画只展示服务器结果，扇区大小不代表真实概率。",style=MaterialTheme.typography.bodySmall)
                 }
