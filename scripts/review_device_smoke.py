@@ -1,5 +1,5 @@
 """Exercise only the isolated, offline review package on an Android emulator."""
-import os
+import json
 import pathlib
 import re
 import subprocess
@@ -10,69 +10,176 @@ PACKAGE = "top.jianpushibie.wishplanet.review"
 ACTIVITY = PACKAGE + "/top.jianpushibie.wishplanet.MainActivity"
 OUT = pathlib.Path("review-evidence")
 OUT.mkdir(exist_ok=True)
+PERF = {}
+
+
 def adb(*args):
     return subprocess.check_output(["adb", *args], timeout=40)
+
+
 def shell(*args):
     return adb("shell", *args).decode(errors="replace")
+
+
 def dump():
     shell("uiautomator", "dump", "/sdcard/review-window.xml")
     return ET.fromstring(shell("cat", "/sdcard/review-window.xml"))
+
+
 def visible(label):
-    return any(n.get("text")==label or n.get("content-desc")==label for n in dump().iter("node"))
+    return any(
+        n.get("text") == label or n.get("content-desc") == label
+        for n in dump().iter("node")
+    )
+
+
 def tap(label):
     for n in dump().iter("node"):
-        if n.get("text")==label or n.get("content-desc")==label:
-            x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds","")))
-            shell("input","tap",str((x1+x2)//2),str((y1+y2)//2))
+        if n.get("text") == label or n.get("content-desc") == label:
+            bounds = re.findall(r"\d+", n.get("bounds", ""))
+            if len(bounds) != 4:
+                continue
+            x1, y1, x2, y2 = map(int, bounds)
+            shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
             time.sleep(0.8)
             return
-    raise AssertionError("Missing visible control: "+label)
+    raise AssertionError("Missing visible control: " + label)
+
+
+def tap_contains(label):
+    for n in dump().iter("node"):
+        if label in n.get("text", "") or label in n.get("content-desc", ""):
+            bounds = re.findall(r"\d+", n.get("bounds", ""))
+            if len(bounds) != 4:
+                continue
+            x1, y1, x2, y2 = map(int, bounds)
+            shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            time.sleep(0.8)
+            return
+    raise AssertionError("Missing visible text containing: " + label)
+
+
 def screenshot(name):
-    (OUT/(name+".png")).write_bytes(adb("exec-out","screencap","-p"))
-    (OUT/(name+".xml")).write_text(ET.tostring(dump(),encoding="unicode"))
+    (OUT / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+    (OUT / (name + ".xml")).write_text(
+        ET.tostring(dump(), encoding="unicode"), encoding="utf-8"
+    )
+
+
 def assert_alive():
-    assert shell("pidof",PACKAGE).strip(), "App not running"
-    assert PACKAGE in shell("dumpsys","activity","activities"), "No app activity"
+    assert shell("pidof", PACKAGE).strip(), "App not running"
+    assert PACKAGE in shell("dumpsys", "activity", "activities"), "No app activity"
+
+
 def launch():
-    shell("am","start","-W","-n",ACTIVITY)
+    shell("am", "start", "-W", "-n", ACTIVITY)
     time.sleep(2)
+
+
+def capture_gfxinfo(label):
+    raw = shell("dumpsys", "gfxinfo", PACKAGE)
+    (OUT / ("gfxinfo-" + label + ".txt")).write_text(raw, encoding="utf-8")
+    metrics = {"label": label}
+    patterns = {
+        "total_frames": r"Total frames rendered:\s*(\d+)",
+        "janky_frames": r"Janky frames:\s*(\d+)",
+        "janky_percent": r"Janky frames:\s*\d+\s*\(([\d.]+)%\)",
+        "p50_ms": r"50th percentile:\s*(\d+)ms",
+        "p90_ms": r"90th percentile:\s*(\d+)ms",
+        "p95_ms": r"95th percentile:\s*(\d+)ms",
+        "p99_ms": r"99th percentile:\s*(\d+)ms",
+    }
+    for key, pattern in patterns.items():
+        match = re.search(pattern, raw)
+        if match:
+            value = match.group(1)
+            metrics[key] = float(value) if "." in value else int(value)
+    PERF[label] = metrics
+    return metrics
+
+
 def main():
-    shell("settings","put","system","accelerometer_rotation","0")
-    shell("settings","put","system","user_rotation","0")
-    shell("settings","put","system","font_scale","1.0")
+    shell("settings", "put", "system", "accelerometer_rotation", "0")
+    shell("settings", "put", "system", "user_rotation", "0")
+    shell("settings", "put", "system", "font_scale", "1.0")
     launch()
     assert_alive()
     assert visible("切换陪玩端"), "Review admin entry missing"
     screenshot("01-admin")
-    shell("dumpsys","gfxinfo",PACKAGE,"reset")
+
+    shell("dumpsys", "gfxinfo", PACKAGE, "reset")
     tap("切换陪玩端")
-    assert visible("切换管理端")
+    assert visible("切换管理端"), "Role switch did not update"
+    capture_gfxinfo("role-switch")
     screenshot("02-player")
+
+    shell("dumpsys", "gfxinfo", PACKAGE, "reset")
     tap("商城")
+    capture_gfxinfo("shop-navigation")
     screenshot("03-shop")
-    size=shell("wm","size")
-    w,h=map(int,re.findall(r"(\d+)x(\d+)",size)[-1])
+
+    size = shell("wm", "size")
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", size)[-1])
+    shell("dumpsys", "gfxinfo", PACKAGE, "reset")
     for _ in range(5):
-        shell("input","swipe",str(w//2),str(int(h*.80)),str(w//2),str(int(h*.42)),"350")
+        shell(
+            "input", "swipe", str(w // 2), str(int(h * 0.80)),
+            str(w // 2), str(int(h * 0.42)), "350"
+        )
+        time.sleep(0.25)
+    capture_gfxinfo("shop-scroll")
     screenshot("04-scroll")
-    shell("input","keyevent","KEYCODE_HOME")
+
+    shell("input", "keyevent", "KEYCODE_HOME")
     launch()
     assert_alive()
     screenshot("05-resume")
-    shell("settings","put","system","user_rotation","1")
+
+    shell("settings", "put", "system", "user_rotation", "1")
     time.sleep(3)
     assert_alive()
     screenshot("06-landscape")
-    shell("settings","put","system","user_rotation","0")
-    shell("settings","put","system","font_scale","1.3")
+
+    # Exercise a real editable field while the software keyboard is visible.
+    tap("费用")
+    assert visible("陪玩费与心愿本金"), "Fee page did not open in landscape"
+    screenshot("07-fees-landscape")
+    tap_contains("应付费用")
+    ime = shell("dumpsys", "input_method")
+    ime_visible = bool(
+        re.search(r"(mInputShown|mShowRequested)\s*=\s*true", ime, re.IGNORECASE)
+        or re.search(r"mImeWindowVis=.*SHOW_IME", ime, re.IGNORECASE)
+    )
+    assert ime_visible, "Software keyboard did not become visible"
+    screenshot("08-keyboard-open")
+    shell("input", "text", "1234")
+    time.sleep(0.5)
+    assert_alive()
+    shell("input", "keyevent", "KEYCODE_BACK")
+    time.sleep(0.5)
+    capture_gfxinfo("keyboard-interaction")
+    screenshot("09-keyboard-dismissed")
+
+    shell("settings", "put", "system", "user_rotation", "0")
+    shell("settings", "put", "system", "font_scale", "1.3")
     time.sleep(3)
     assert_alive()
-    screenshot("07-font-scale")
-    (OUT/"gfxinfo.txt").write_text(shell("dumpsys","gfxinfo",PACKAGE))
-    print("PASS: offline launch, role switch, shop navigation, scroll, resume, landscape, font scale; screenshot review and physical-device fps remain separate.")
-if __name__=="__main__":
+    screenshot("10-font-scale")
+    (OUT / "perf-summary.json").write_text(
+        json.dumps(PERF, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(
+        "PASS: offline launch, role switch, shop navigation, scrolling, resume, "
+        "landscape, fee-field keyboard open/type/dismiss, and font scale. "
+        "Emulator gfxinfo is diagnostic only; physical-device FPS and visual "
+        "acceptance remain separate."
+    )
+
+
+if __name__ == "__main__":
     try:
         main()
     finally:
-        shell("settings","put","system","font_scale","1.0")
-        shell("settings","put","system","user_rotation","0")
+        shell("input", "keyevent", "KEYCODE_BACK")
+        shell("settings", "put", "system", "font_scale", "1.0")
+        shell("settings", "put", "system", "user_rotation", "0")
