@@ -9,7 +9,7 @@
 - 已完成：主导航无淡入淡出的双向spring位移；列表稳定key与切页滚动重置；全局IME避让和adjustResize；战绩额外区spring展开/收起；Wheel Paint复用；最多6路并发快照加载；HTTP 403/404/405/410明确拒绝；纪念册历史惰性列表。
 - 已通过Android 35 Pixel 6模拟器只读预览冒烟测试（Run 49441617493）：APK哈希校验、安装启动、管理/陪玩角色切换、商城导航、5次滚动、HOME后台恢复、横屏、字体1.3倍均通过；证据Artifact 16833831404，包含7张模拟器截图、UI XML与gfxinfo。
 - 性能限制：该次聚合gfxinfo统计101帧、89帧janky（88.12%）、P50 65ms、P90 150ms、P99 650ms。统计跨越页面操作、截图、滚动、旋转与字体缩放，并使用CI SwiftShader模拟器；不能据此判断真实手机帧率，但绝不能标记60fps通过。已追加按操作分段采样与费用输入法测试脚本。
-- 最新UI代码提交：614e1f257e2a18c6d6ea7a4f08d2cfd80fb670a8（横屏紧凑标题、竖屏原样保留）；Kotlin编译Run 49446929707成功，Android开发APK构建/签名Run 49446929677成功。最新UI测试脚本提交：53618f20cd9c334695d713dcd8b5bf9d921202eb，除按UIAutomator最大滚动容器真实bounds滑动外，新增IME期间字段/输入值/提交按钮可见断言。当前源码模拟器回归Run 49447371188已全绿：横屏首页/费用页、动态滚动到金额字段、数字键盘弹出、输入1234、键盘收起、返回账单按钮、字体1.3倍均通过。截图复核发现键盘弹出时顶部导航仍遮住输入框，已提交IME紧凑模式修复f608270，并新增“键盘打开时字段仍可见/输入值可见/收起后按钮可见”断言53618f2；新CI 49448246754/49448274398均失败于横屏切换后未显示“费用”Tab；Artifact 16837206646的06-landscape截图/XML显示设备仍为portrait(rotation=0)，并非IME修复导致导航隐藏。已提交测试脚本20a4045，改用wm user-rotation lock并在继续前断言实际屏幕宽高已变为横屏。
+- 最新UI代码提交：614e1f257e2a18c6d6ea7a4f08d2cfd80fb670a8（横屏紧凑标题、竖屏原样保留）；Kotlin编译Run 49446929707成功，Android开发APK构建/签名Run 49446929677成功。最新UI测试脚本提交：53618f20cd9c334695d713dcd8b5bf9d921202eb，除按UIAutomator最大滚动容器真实bounds滑动外，新增IME期间字段/输入值/提交按钮可见断言。当前源码模拟器回归Run 49447371188已全绿：横屏首页/费用页、动态滚动到金额字段、数字键盘弹出、输入1234、键盘收起、返回账单按钮、字体1.3倍均通过。截图复核发现键盘弹出时顶部导航仍遮住输入框，已提交IME紧凑模式修复f608270，并新增“键盘打开时字段仍可见/输入值可见/收起后按钮可见”断言53618f2；新CI 49448246754/49448274398均失败于横屏切换后未显示“费用”Tab；Artifact 16837206646的06-landscape截图/XML显示设备仍为portrait(rotation=0)，并非IME修复导致导航隐藏。脚本20a4045已调用wm user-rotation lock，但其方向断言错误地从hierarchy根节点读取bounds（bounds实际位于第一个node），因此在旋转校验本身报错。已提交28108d7改为读取首个UIAutomator node的bounds，并保留rotation诊断。
 - 阶段07待完成：新一轮键盘CI结果；真机截图、实际帧率/掉帧、长列表滚动、IME遮挡、横竖屏、字体放大、后台恢复与账号切换验证。模拟器通过不能替代真机验收。
 - 阶段07仍按92%记录；项目累计：01–06合计74%，07为16%×92%=14.72%，08为0%，总计88.72%。
 - 审核APK是Debug签名，非正式发布包；预览包使用本地示例数据，完全不连接API，所有业务提交被拦截；可安全切换管理端/陪玩端、滚动、打开菜单和输入框。
@@ -52,7 +52,7 @@ Run 49444427585已完成但失败于“Fee page did not open in landscape”断�
 - 性能采样（headless SwiftShader模拟器）：role-switch 20帧/18 janky；shop-navigation 13帧/13 janky；shop-scroll 67帧/63 janky；keyboard-interaction 154帧/138 janky，P50 81ms、P90 150ms、P99 250ms。此为CI软件渲染诊断，不能代表真机帧率；明确未通过60fps验收。
 - UI修复提交 `f6082702a48337b6f83a640af69e71051cac8f7f`：读取WindowInsets.ime，键盘显示时收起重复标题/预览提示/通知/角色操作行/TabRow，保留紧凑的“心愿乐园·只读预览”和当前角色，给焦点页面留出高度。
 - 测试断言提交 `53618f20cd9c334695d713dcd8b5bf9d921202eb`：键盘打开时必须能看到“应付费用”字段；输入1234后必须能看到输入值；收起键盘后必须能看到“创建账单”按钮。
-- Kotlin编译Run 49448246728与开发APK构建/签名Run 49448246702均成功。IME代码f608270编译无误；当前回归因CI脚本未成功切换模拟器方向而中止，尚未真正验证IME紧凑模式。新脚本提交20a4045798d2b7dbb7b7ce00c30ce577256fc831正在触发回归。
+- Kotlin编译Run 49448246728与开发APK构建/签名Run 49448246702均成功。IME代码f608270编译无误；当前回归因CI脚本未成功切换模拟器方向而中止，尚未真正验证IME紧凑模式。新脚本提交28108d7830c07bf08ef9c060a162c5f60b56a4b5正在触发回归。
 - 阶段07仍92%，不合并main、不部署、不改生产数据库、不生成正式release APK。
 
 
@@ -61,3 +61,9 @@ Run 49444427585已完成但失败于“Fee page did not open in landscape”断�
 - 初步原因是测试脚本仅通过settings写user_rotation，当前CI Android 35环境未实际应用旋转。已提交 `20a4045798d2b7dbb7b7ce00c30ce577256fc831`：同时调用 `wm user-rotation lock 0/1`，并通过UIAutomator根节点bounds断言宽高方向后才执行横屏测试；恢复时同样锁回portrait。
 - Kotlin编译Run 49448246728成功；Android开发APK构建/签名Run 49448246702成功。IME紧凑布局源码提交f608270可编译，但尚未经过有效横屏IME验收。
 - 新脚本回归由提交20a4045触发，待运行后继续验证键盘打开时字段可见、输入值可见及键盘收起后的账单按钮。
+
+
+## 2026-12-15｜方向断言读取节点修正
+- Run 49448947420失败于新加的方向断言，不是wm旋转命令失败：异常“Cannot read emulator display bounds”。UIAutomator XML结构中 `rotation` 在hierarchy根节点，但屏幕 `bounds` 属性在第一个子node上，之前脚本错误地从hierarchy直接取bounds。
+- 已提交 `28108d7830c07bf08ef9c060a162c5f60b56a4b5`：从第一个node读取bounds，保留hierarchy rotation字段用于诊断；继续要求横屏width>height、恢复portrait height>=width。
+- 下一轮运行将首次真正确认wm user-rotation lock是否成功，再继续费用页与IME断言。
