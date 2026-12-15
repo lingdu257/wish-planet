@@ -49,6 +49,24 @@ def wait_visible_contains(label, timeout=6):
     return False
 
 
+def wait_bounds_contains(label, timeout=8):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        root = dump()
+        for node in root.iter("node"):
+            value = node.get("text", "") + " " + node.get("content-desc", "")
+            if label in value:
+                bounds = re.findall(r"\d+", node.get("bounds", ""))
+                if len(bounds) == 4:
+                    return tuple(map(int, bounds))
+        time.sleep(0.3)
+    raise AssertionError("No bounds found for visible text: " + label)
+
+
+def tap_bounds(bounds):
+    x1, y1, x2, y2 = bounds
+    shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
 def tap(label):
     for n in dump().iter("node"):
         if n.get("text") == label or n.get("content-desc") == label:
@@ -267,16 +285,22 @@ def main():
     tap_tab("结算转盘", forward=True)
     assert wait_visible_contains("本地转盘动画预览", timeout=4), "Review-only wheel preview control missing"
     shell("dumpsys", "gfxinfo", PACKAGE, "reset")
-    tap_fast("本地转盘动画预览")
+    preview_bounds = wait_bounds_contains("本地转盘动画预览", timeout=8)
+    screenshot("06-wheel-button-before")
+    tap_bounds(preview_bounds)
     time.sleep(0.25)
     screenshot("06-wheel-animation-start")
-    if not visible_contains("幸运转盘"):
+    dialog_root = dump()
+    dialog_root.write(OUT / "06-wheel-dialog-open.xml", encoding="unicode")
+    if not any(
+        "幸运转盘" in n.get("text", "") or "幸运转盘" in n.get("content-desc", "")
+        for n in dialog_root.iter("node")
+    ):
         (OUT / "logcat-wheel-dialog-failure.txt").write_text(
             shell("logcat", "-d", "-t", "500"), encoding="utf-8"
         )
-        root = dump()
         texts = [
-            n.get("text", "") for n in root.iter("node")
+            n.get("text", "") for n in dialog_root.iter("node")
             if n.get("text", "").strip()
         ]
         raise AssertionError(
