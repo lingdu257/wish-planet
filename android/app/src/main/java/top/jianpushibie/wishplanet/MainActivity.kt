@@ -1,6 +1,7 @@
 package top.jianpushibie.wishplanet
 
 import android.os.Bundle
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -285,6 +287,7 @@ private fun demoSnapshot(admin:Boolean):Snapshot {
 @Composable
 private fun WishPlanet() {
     val base = API_ROOT
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var token by remember { mutableStateOf("") } // administrator bootstrap only
     var phone by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf("") }
@@ -475,10 +478,24 @@ private fun WishPlanet() {
     }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(12.dp))
-            Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(if(reviewPreview) "内部只读预览 · RC16-review" else "原生安卓开发版 · RC16", color = MaterialTheme.colorScheme.secondary)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (isLandscape) 4.dp else 12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 0.dp)
+            ) {
+                Text(
+                    "心愿乐园",
+                    style = if (isLandscape) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if(reviewPreview) "内部只读预览 · RC16-review" else "原生安卓开发版 · RC16",
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = if (isLandscape) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
+                )
+            }
+            Spacer(Modifier.height(if (isLandscape) 4.dp else 12.dp))
             if (reviewPreview) {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("本地示例数据 · 只读",modifier=Modifier.weight(1f),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
@@ -562,9 +579,11 @@ private fun WishPlanet() {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
                 val unread=data.messages.optInt("unread")
-                TextButton(onClick={tab=10},enabled=!busy) { Text(if(unread>0) "消息 · $unread 条未读" else "消息中心") }
-                if(data.spin.optInt("pending")>0) TextButton(onClick={tab=11},enabled=!busy){Text("结算转盘 · "+data.spin.optInt("pending")+"次免费抽奖")}
-                Spacer(Modifier.height(8.dp))
+                if (!isLandscape) {
+                    TextButton(onClick={tab=10},enabled=!busy) { Text(if(unread>0) "消息 · $unread 条未读" else "消息中心") }
+                    if(data.spin.optInt("pending")>0) TextButton(onClick={tab=11},enabled=!busy){Text("结算转盘 · "+data.spin.optInt("pending")+"次免费抽奖")}
+                }
+                Spacer(Modifier.height(if (isLandscape) 2.dp else 8.dp))
                 val prizes = data.rules.optJSONArray("prizes").objects()
                 AnimatedContent(
                     targetState = tab,
