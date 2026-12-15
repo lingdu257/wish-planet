@@ -374,7 +374,7 @@ private fun WishPlanet() {
                     TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text("退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘","积分流水","成长空间") + if(data.admin) listOf("用户") else emptyList()
+                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘","积分流水","成长空间") + if(data.admin) listOf("管理中心") else emptyList()
                 ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                     titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
                 }
@@ -698,7 +698,7 @@ private fun WishPlanet() {
                                 val bound=profiles.any{it.optString("state")=="active"}
                                 item { Panel {
                                     Text("注册用户",fontWeight=FontWeight.Bold)
-                                    Text("仅管理员可见手机号与昵称。现有私人账本只关联一个陪玩账号；确认身份后再关联。")
+                                    Text("仅管理员可见手机号与昵称。手机号未经过短信验证，仅作为账户识别信息；必须人工核对本人后才能关联。现有私人账本只允许关联一个陪玩账号，绑定后不可转绑。")
                                 } }
                                 if(profiles.isEmpty()) item { Text("暂无注册用户") }
                                 items(profiles,key={it.optString("phone")}) { row ->
@@ -719,21 +719,41 @@ private fun WishPlanet() {
                                     val action=row.optString("action")
                                     val title=when(action) {
                                         "wheel_preset"->"调整下一次指定玩法"
+                                        "truth_preset"->"调整真心话指定题目"
                                         "account_activate"->"关联陪玩账户"
                                         "fund"->"追加奖励预算"
                                         "fulfill"->"确认奖品兑现"
-                                        "settle_match"->"录入战绩"
+                                        "match"->"录入对局战绩"
+                                        "offer"->"指定下一局挑战"
+                                        "fee_create"->"创建陪玩费用单"
+                                        "fee_settle"->"结算陪玩费用"
+                                        "refund_paid"->"确认退款已支付"
                                         "admin_action"->"管理员操作"
                                         else->action
                                     }
+                                    val request=row.optJSONObject("request")?:JSONObject()
+                                    val result=row.optJSONObject("result")?:JSONObject()
+                                    val detail=when(action) {
+                                        "fund"->"追加 "+request.optInt("points")+" 奖励积分 · 当前预算 "+result.optInt("budget")
+                                        "match"->"对局 "+request.optString("match_id")+" · 淘汰 "+request.optInt("kills")+" · 排名 "+request.optInt("rank")+" · 实际入账 "+result.optInt("earned")+" 分"
+                                        "offer"->"对局 "+request.optString("match_id")+" · 第"+request.optInt("level")+"级任务 · 编号 "+request.optInt("task")
+                                        "wheel_preset"->{
+                                            val kind=when(request.optString("kind")){"gift"->"心愿礼物";"contract"->"特殊契约";"card"->"背包道具";"vault"->"藏宝阁";"challenge"->"趣味挑战";else->"玩法"}
+                                            val label=result.optJSONObject("preset")?.optString("label")?.takeIf{it.isNotBlank()}?:if(request.isNull("value"))"恢复随机" else request.optString("value")
+                                            "$kind · $label"
+                                        }
+                                        "truth_preset"->if(request.optBoolean("question_configured"))"已设置下一次指定题目" else "已清除指定题目，恢复随机"
+                                        "fee_create"->"费用单 "+request.optString("fee_id")+" · "+request.optInt("cents")+" 分"
+                                        "fee_settle"->"费用单 "+request.optString("id")+" · 心愿本金 "+result.optInt("heart_points")+" · 现金 "+result.optInt("cash_cents")+" 分"
+                                        "refund_paid"->"退款 "+request.optString("id")+" · 已确认 "+result.optInt("cash_cents")+" 分"
+                                        "fulfill"->"订单 "+request.optString("id")+" · "+result.optString("state")
+                                        "account_activate"->"绑定手机号尾号 "+row.optString("target").takeLast(4)
+                                        else->"操作已提交并记录"
+                                    }
                                     Panel {
                                         Text(title,fontWeight=FontWeight.Bold)
-                                        Text(row.optString("created"),style=MaterialTheme.typography.bodySmall)
-                                        if(row.optString("target").isNotBlank()) Text("对象："+row.optString("target"))
-                                        val request=row.optJSONObject("request")
-                                        if(request!=null) Text("操作："+request.toString().take(240),style=MaterialTheme.typography.bodySmall)
-                                        val result=row.optJSONObject("result")
-                                        if(result!=null) Text("结果："+result.toString().take(160),style=MaterialTheme.typography.bodySmall)
+                                        Text(row.optString("created"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if(detail.isNotBlank()) Text(detail,style=MaterialTheme.typography.bodyMedium)
                                     }
                                 }
                             }
