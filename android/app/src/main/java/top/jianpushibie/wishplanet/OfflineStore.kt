@@ -57,7 +57,7 @@ internal class OfflineStore(
                 appliedDelta = applied,
                 accountKey = WalletAccounts.REWARD,
                 balanceAfter = after,
-                totalBalanceAfter = total
+                totalBalanceAfter = total.toInt()
             )
         }
         return load() to receipt
