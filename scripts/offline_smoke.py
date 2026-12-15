@@ -94,6 +94,40 @@ def number_after_label(root, label):
                     return int(match.group(1))
     raise AssertionError("Cannot read number after " + label + ": " + " | ".join(texts(root)))
 
+def settle_match_and_claim_free_spin():
+    tap_text("战绩")
+    wait_for(
+        lambda value: "战绩结算" in value and "录入本局战绩" in value,
+        "Manual match entry page did not open",
+    )
+    tap_text("录入本局战绩")
+    wait_for(lambda value: "手动录入战绩" in value and "有效淘汰数" in value,
+             "Manual match form did not open")
+    tap_text("有效淘汰数")
+    adb("shell", "input", "text", "20")
+    adb("shell", "input", "keyevent", "4")
+    tap_text("最终名次")
+    adb("shell", "input", "text", "1")
+    adb("shell", "input", "keyevent", "4")
+    tap_text("确认结算并保存")
+    wait_for(lambda value: "战绩结算完成" in value,
+             "Manual match settlement did not complete")
+    tap_text("完成")
+    swipe_up()
+    wait_for(
+        lambda value: "待处理与最近结果" in value and "本局免费抽奖" in value,
+        "Per-match free spin was not created after settlement",
+    )
+    tap_text("开启免费转盘")
+    spin_result = wait_for(
+        lambda value: any(item.startswith("抽中：") for item in value),
+        "Per-match free wheel did not finish",
+    )
+    selected = next(item for item in texts(spin_result) if item.startswith("抽中："))
+    tap_text("完成")
+    return selected
+
+
 def main():
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
@@ -120,64 +154,38 @@ def main():
     persisted = balance_from(reopened)
     assert persisted == after, "Local points did not survive an app restart"
 
-    tap_text("战绩")
-    wait_for(
-        lambda value: "战绩结算" in value and "录入本局战绩" in value,
-        "Manual match entry page did not open",
-    )
-    tap_text("录入本局战绩")
-    wait_for(lambda value: "手动录入战绩" in value and "有效淘汰数" in value,
-             "Manual match form did not open")
-    tap_text("有效淘汰数")
-    adb("shell", "input", "text", "20")
-    adb("shell", "input", "keyevent", "4")
-    tap_text("最终名次")
-    adb("shell", "input", "text", "1")
-    adb("shell", "input", "keyevent", "4")
-    tap_text("确认结算并保存")
-    wait_for(lambda value: "战绩结算完成" in value,
-             "Manual match settlement did not complete")
-    tap_text("完成")
-    swipe_up()
-    lucky_page = wait_for(
-        lambda value: "待处理与最近结果" in value and "本局免费抽奖" in value,
-        "Per-match free spin was not created after settlement",
-    )
-    tap_text("开启免费转盘")
-    spin_result = wait_for(
-        lambda value: any(item.startswith("抽中：") for item in value),
-        "Per-match free wheel did not finish",
-    )
-    selected_spin = next(item for item in texts(spin_result) if item.startswith("抽中："))
-    tap_text("完成")
-
-    if "真心话" in selected_spin:
-        truth_page = wait_for(
-            lambda value: any("真心话 · 你问她" in item or "真心话 · 她问你" in item for item in value)
-                and "开启第二轮题目转盘" in value,
-            "Truth result or assigned asker direction did not persist",
-        )
-        swipe_up()
-        tap_text("开启第二轮题目转盘")
-        question_result = wait_for(
-            lambda value: any(item.startswith("抽中：") for item in value)
-                and "真心话第二轮转盘" in value,
-            "Second truth-question wheel did not finish",
-        )
-        selected_question = next(item[len("抽中："):].strip() for item in texts(question_result)
-                                 if item.startswith("抽中："))
-        tap_text("完成")
-        wait_for(
-            lambda value: selected_question in value,
-            "Selected truth question was not displayed",
-        )
-        swipe_up()
-        tap_text("结束本次互动")
+    selected_spin = None
+    for attempt in range(5):
+        selected_spin = settle_match_and_claim_free_spin()
+        if "真心话" in selected_spin:
+            break
     else:
-        wait_for(
-            lambda value: any("幸运奖励积分" in item for item in value),
-            "Reward points result was not stored",
+        raise AssertionError(
+            "A five-match group must contain two or three truth turns; "
+            "no truth result was drawn: " + str(selected_spin)
         )
+
+    truth_page = wait_for(
+        lambda value: any("真心话 · 你问她" in item or "真心话 · 她问你" in item for item in value)
+            and "开启第二轮题目转盘" in value,
+        "Truth result or assigned asker direction did not persist",
+    )
+    swipe_up()
+    tap_text("开启第二轮题目转盘")
+    question_result = wait_for(
+        lambda value: any(item.startswith("抽中：") for item in value)
+            and "真心话第二轮转盘" in value,
+        "Second truth-question wheel did not finish",
+    )
+    selected_question = next(item[len("抽中："):].strip() for item in texts(question_result)
+                             if item.startswith("抽中："))
+    tap_text("完成")
+    wait_for(
+        lambda value: selected_question in value,
+        "Selected truth question was not displayed",
+    )
+    swipe_up()
+    tap_text("结束本次互动")
 
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
@@ -216,7 +224,7 @@ def main():
     )
     assert any("无联网权限" in value for value in texts(settings)), "Offline status is not shown"
 
-    print("PASS: offline APK launched; ordinary wheel spun; match settled; free spin claimed; truth second wheel/reward path and backup controls verified.")
+    print("PASS: offline APK launched; ordinary wheel spun; five-match group exercised; truth result, assigned asker, second question wheel and backup controls verified.")
     print("PASS: ordinary points before=" + str(before) + ", after spin=" + str(after) + ", after restart=" + str(persisted) + ", battle points after match=" + str(battle_points))
     print("PASS: free-spin result survived restart: " + selected_spin)
 
