@@ -210,7 +210,17 @@ def main():
     shell("settings", "put", "system", "font_scale", "1.0")
     launch()
     assert_alive()
-    assert visible("切换陪玩端"), "Review admin entry missing"
+    if not wait_visible_contains("切换陪玩端", timeout=8):
+        screenshot("00-launch-failure")
+        root = dump()
+        texts = [
+            n.get("text", "") for n in root.iter("node")
+            if n.get("text", "").strip()
+        ]
+        raise AssertionError(
+            "Review admin entry missing after launch; visible texts: "
+            + " | ".join(texts[:80])
+        )
     screenshot("01-admin")
 
     shell("dumpsys", "gfxinfo", PACKAGE, "reset")
