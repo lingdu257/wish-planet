@@ -65,7 +65,8 @@ private data class Snapshot(
     val spin: JSONObject,
     val accounts: JSONArray,
     val wheelChoices: JSONObject,
-    val growth: JSONObject
+    val growth: JSONObject,
+    val adminAudit: JSONObject
 ) {
     val admin get() = wallet.has("budget")
 }
@@ -115,7 +116,8 @@ private class ReadApi(base: String, private val token: String) {
             JSONObject(get("/game/cards")), JSONArray(get("/draws")),
             JSONArray(get("/fees")), JSONArray(get("/refunds")), JSONArray(get("/game/plans")),
             JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")), JSONObject(get("/messages")), JSONObject(get("/spin")),
-            if(wallet.has("budget")) JSONArray(get("/admin/accounts")) else JSONArray(), JSONObject(get("/wheel/recommendations")), JSONObject(get("/growth/events?limit=100")))
+            if(wallet.has("budget")) JSONArray(get("/admin/accounts")) else JSONArray(), JSONObject(get("/wheel/recommendations")), JSONObject(get("/growth/events?limit=100")),
+            if(wallet.has("budget")) JSONObject(get("/admin/audit?limit=100")) else JSONObject())
     }
 }
 
@@ -708,6 +710,30 @@ private fun WishPlanet() {
                                             propose("/admin/accounts/activate",JSONObject().put("phone",row.optString("phone")),
                                                 "确认将现有私人账本关联给 "+row.optString("nickname")+"（"+row.optString("phone")+"）。仅关联一次，请确认本人。")
                                         }){Text("确认关联")}
+                                    }
+                                }
+                                item { Text("管理员操作留痕 · 最近100条",fontWeight=FontWeight.Bold) }
+                                val auditRows=data.adminAudit.optJSONArray("events").objects()
+                                if(auditRows.isEmpty()) item { Text("暂无管理员操作记录") }
+                                items(auditRows,key={"admin-audit-"+it.optString("id")}) { row ->
+                                    val action=row.optString("action")
+                                    val title=when(action) {
+                                        "wheel_preset"->"调整下一次指定玩法"
+                                        "account_activate"->"关联陪玩账户"
+                                        "fund"->"追加奖励预算"
+                                        "fulfill"->"确认奖品兑现"
+                                        "settle_match"->"录入战绩"
+                                        "admin_action"->"管理员操作"
+                                        else->action
+                                    }
+                                    Panel {
+                                        Text(title,fontWeight=FontWeight.Bold)
+                                        Text(row.optString("created"),style=MaterialTheme.typography.bodySmall)
+                                        if(row.optString("target").isNotBlank()) Text("对象："+row.optString("target"))
+                                        val request=row.optJSONObject("request")
+                                        if(request!=null) Text("操作："+request.toString().take(240),style=MaterialTheme.typography.bodySmall)
+                                        val result=row.optJSONObject("result")
+                                        if(result!=null) Text("结果："+result.toString().take(160),style=MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
