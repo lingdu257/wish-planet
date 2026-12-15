@@ -385,13 +385,13 @@ def main():
     for _ in range(6):
         if visible_in_viewport("心愿乐园"):
             break
-        swipe_vertical_scrollable(up=False, distance=360)
+        swipe_vertical_scrollable(up=False, distance=900)
     assert visible_in_viewport("心愿乐园"), "Expanded app header is not visible after scrolling back to the top"
     screenshot("05b-header-expanded")
     for _ in range(6):
         if not visible_in_viewport("心愿乐园"):
             break
-        swipe_vertical_scrollable(up=True, distance=280)
+        swipe_vertical_scrollable(up=True, distance=900)
     assert not visible_in_viewport("心愿乐园"), "App header remained fixed after upward scrolling"
     assert visible_in_viewport("首页"), "Navigation tab row should remain pinned while the header collapses"
     screenshot("05c-header-collapsed")
