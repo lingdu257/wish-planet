@@ -213,13 +213,17 @@ def main():
         or re.search(r"mImeWindowVis=.*SHOW_IME", ime, re.IGNORECASE)
     )
     assert ime_visible, "Software keyboard did not become visible"
+    assert visible_contains("应付费用"), "Focused fee field is covered while keyboard is open"
     screenshot("08-keyboard-open")
     shell("input", "text", "1234")
     time.sleep(0.5)
     assert_alive()
+    assert visible_contains("1234"), "Typed fee amount is not visible"
+    screenshot("08b-keyboard-typed")
     shell("input", "keyevent", "KEYCODE_BACK")
     time.sleep(0.5)
     capture_gfxinfo("keyboard-interaction")
+    assert visible_contains("创建账单"), "Fee submit button is not reachable after keyboard dismissal"
     screenshot("09-keyboard-dismissed")
 
     shell("settings", "put", "system", "user_rotation", "0")
