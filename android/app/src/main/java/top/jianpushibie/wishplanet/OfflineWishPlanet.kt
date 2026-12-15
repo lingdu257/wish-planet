@@ -84,14 +84,17 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
             .onSuccess { pair ->
                 state = pair.first
                 val receipt = pair.second
+                val walletLabel = WalletAccounts.label(receipt.accountKey)
                 val detail = when {
-                    receipt.appliedDelta > 0 -> "积分增加 " + receipt.appliedDelta +
-                        " 分，当前余额 " + receipt.balanceAfter + " 分。"
-                    receipt.appliedDelta < 0 -> "积分扣除 " + -receipt.appliedDelta +
-                        " 分，当前余额 " + receipt.balanceAfter + " 分。"
-                    receipt.requestedDelta < 0 -> "积分不足，本次没有继续扣分。当前余额 " +
-                        receipt.balanceAfter + " 分。"
-                    else -> "本次结果不改变积分，当前余额 " + receipt.balanceAfter + " 分。"
+                    receipt.appliedDelta > 0 -> walletLabel + "增加 " + receipt.appliedDelta +
+                        " 分；该账户余额 " + receipt.balanceAfter + " 分，总积分 " +
+                        receipt.totalBalanceAfter + " 分。"
+                    receipt.appliedDelta < 0 -> walletLabel + "扣除 " + -receipt.appliedDelta +
+                        " 分；该账户余额 " + receipt.balanceAfter + " 分，总积分 " +
+                        receipt.totalBalanceAfter + " 分。"
+                    receipt.requestedDelta < 0 -> walletLabel + "余额不足，本次只扣除可用积分。总积分 " +
+                        receipt.totalBalanceAfter + " 分。"
+                    else -> "本次结果不改变积分，总积分 " + receipt.totalBalanceAfter + " 分。"
                 }
                 result = WheelOutcome(
                     wheelTitle = receipt.wheelTitle,
@@ -195,10 +198,10 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
     if (showAdjust) {
         PointsAdjustDialog(
             positive = adjustPositive,
-            currentPoints = state.points,
+            state = state,
             onDismiss = { showAdjust = false },
-            onSave = { delta, note ->
-                runCatching { store.adjustPoints(delta, note) }
+            onSave = { delta, note, accountKey ->
+                runCatching { store.adjustPoints(delta, note, accountKey) }
                     .onSuccess {
                         state = it
                         showAdjust = false
@@ -230,7 +233,7 @@ private fun WheelPage(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         AppHeader()
-        PointsCard(state.points)
+        PointsCard(state)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = onAddPoints, modifier = Modifier.weight(1f)) {
                 Text("+ 增加积分")
@@ -286,7 +289,7 @@ private fun AppHeader() {
 }
 
 @Composable
-private fun PointsCard(points: Int) {
+private fun PointsCard(state: OfflineState) {
     Box(
         Modifier.fillMaxWidth()
             .background(
@@ -295,10 +298,14 @@ private fun PointsCard(points: Int) {
             )
             .padding(20.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("本地积分余额", color = Color(0xFFEFE6F6), style = MaterialTheme.typography.labelLarge)
-            Text(points.toString(), color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold)
-            Text("重启应用后仍会保留", color = Color(0xFFEDE7F2), style = MaterialTheme.typography.bodySmall)
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("本地可用积分总额", color = Color(0xFFEFE6F6), style = MaterialTheme.typography.labelLarge)
+            Text(state.points.toString(), color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("战绩 " + state.battlePoints, color = Color.White, style = MaterialTheme.typography.labelLarge)
+                Text("奖励 " + state.rewardPoints, color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+            Text("两个账户分别记账 · 重启后自动保留", color = Color(0xFFEDE7F2), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -352,8 +359,8 @@ private fun HistoryPage(state: OfflineState) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("积分记录", fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
-                Text("最近 " + state.history.size + " 条本地记录", color = Muted, style = MaterialTheme.typography.bodySmall)
-                PointsCard(state.points)
+                Text("累计 " + state.history.size + " 条本地记录", color = Muted, style = MaterialTheme.typography.bodySmall)
+                PointsCard(state)
             }
         }
         if (state.history.isEmpty()) {
@@ -372,7 +379,8 @@ private fun HistoryPage(state: OfflineState) {
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(entry.optionLabel, fontWeight = FontWeight.Bold, color = Ink)
-                            Text(entry.wheelTitle + " · " + formatTime(entry.createdAt), color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text(WalletAccounts.label(entry.accountKey) + " · " + entry.wheelTitle + " · " + formatTime(entry.createdAt), color = Muted, style = MaterialTheme.typography.bodySmall)
+                            if (entry.legacy) Text("旧版历史归档 · 不重复计入新账本", color = Muted, style = MaterialTheme.typography.labelSmall)
                             if (entry.note.isNotBlank()) Text(entry.note, color = Muted, style = MaterialTheme.typography.bodySmall)
                             Text("余额 " + entry.balanceAfter + " 积分", color = Muted, style = MaterialTheme.typography.labelSmall)
                         }
@@ -431,7 +439,7 @@ private fun SettingsPage(onExport: () -> Unit, onImport: () -> Unit) {
                 }
             }
         }
-        Text("离线版 · 数据格式 v1", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Text("离线版 · SQLite 数据库 · 备份格式 v2", color = Muted, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -511,12 +519,14 @@ private fun WheelEditorDialog(
 @Composable
 private fun PointsAdjustDialog(
     positive: Boolean,
-    currentPoints: Int,
+    state: OfflineState,
     onDismiss: () -> Unit,
-    onSave: (Int, String) -> Unit
+    onSave: (Int, String, String) -> Unit
 ) {
     var amount by remember { mutableStateOf("10") }
     var note by remember { mutableStateOf("") }
+    var accountKey by remember { mutableStateOf(WalletAccounts.REWARD) }
+    val currentPoints = if (accountKey == WalletAccounts.BATTLE) state.battlePoints else state.rewardPoints
     val value = amount.toIntOrNull()
     val valid = value != null && value in 1..1_000_000 && (positive || value <= currentPoints)
     AlertDialog(
@@ -524,7 +534,20 @@ private fun PointsAdjustDialog(
         title = { Text(if (positive) "增加积分" else "扣除积分") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("当前余额：" + currentPoints + " 积分")
+                Text("选择积分账户")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = accountKey == WalletAccounts.BATTLE,
+                        onClick = { accountKey = WalletAccounts.BATTLE },
+                        label = { Text("战绩 " + state.battlePoints) }
+                    )
+                    FilterChip(
+                        selected = accountKey == WalletAccounts.REWARD,
+                        onClick = { accountKey = WalletAccounts.REWARD },
+                        label = { Text("奖励 " + state.rewardPoints) }
+                    )
+                }
+                Text("当前账户余额：" + currentPoints + " 积分")
                 OutlinedTextField(
                     value = amount,
                     onValueChange = { amount = it.filter { character -> character.isDigit() }.take(7) },
@@ -546,7 +569,7 @@ private fun PointsAdjustDialog(
                 enabled = valid,
                 onClick = {
                     val n = value ?: return@Button
-                    onSave(if (positive) n else -n, note)
+                    onSave(if (positive) n else -n, note, accountKey)
                 }
             ) { Text("确认保存") }
         },

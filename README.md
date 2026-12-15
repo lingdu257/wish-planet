@@ -1,25 +1,29 @@
 # 心愿乐园 Offline
 
-普通单机离线Android APK。用户已明确要求取消老板/陪玩双角色、账号、聊天和所有服务器连接，但保留此前完整设计的游戏玩法。
+普通单机离线Android APK。取消老板/陪玩双角色、账号、聊天和服务器连接，但必须保留此前完整设计的游戏玩法。
 
-## 当前APK状态
+## 当前真实状态
 
-当前1.0.0是最小离线原型，只含本地积分、积分转盘、普通选择转盘、自定义权重、积分流水和JSON备份。它不是完整玩法版。
-
-完整恢复清单和迁移规则见：
+1.0.0是最小离线原型，不是完整玩法版。完整恢复清单见：
 - docs/OFFLINE_FEATURE_RECOVERY_PLAN.md
 - docs/CURRENT_CHECKPOINT.md
+- docs/PHASE_R1_LOCAL_DATABASE.md
 
-## 必须保留的历史玩法
+## 完整玩法范围
 
-- 战绩结算与积分分类、每局幸运转盘、真心话50题二次转盘
+- 战绩结算、战绩积分和奖励积分
+- 每局幸运转盘、真心话50题二次转盘
 - 每日免费宝箱、自选心愿奖池
-- 33件奖励商城，单件/组合最高288元/2880积分
+- 33件奖励商城，最高288元/2880积分
 - 23张基础道具、8张稀有道具、6级契约、40种挑战
 - N/R/SR/SSR虚拟藏宝阁
 - 十级荣誉、三个心愿、徽章、21项成就、33件幸运图鉴
-- 心愿树、心愿屋和纪念册
+- 心愿树、心愿屋、纪念册
 - 统一随机玩法转盘和本机指定下一次推荐
+
+## 当前开发阶段
+
+R1：SQLite本地数据库、战绩/奖励双钱包、永久积分流水、旧数据迁移、v1/v2备份兼容。GitHub Actions验证中。
 
 ## 明确删除
 
@@ -35,8 +39,6 @@
 - 包名：top.jianpushibie.wishplanet.offline
 - 版本：1.0.0
 - minSdk 26 / targetSdk 35 / compileSdk 35
-- 当前仅为Debug签名的最小原型，不是最终完整交付包。
+- 当前Debug包仅为最小原型，不是最终完整交付包。
 
-## 构建
-
-Android原生Kotlin + Jetpack Compose，JDK 17、Gradle 8.9。工作流会运行Kotlin单元测试、构建APK并检查合并Manifest不含INTERNET权限。完整玩法恢复后统一进行最终真机验收和正式签名。
+Android原生Kotlin + Jetpack Compose，JDK 17、Gradle 8.9。CI运行Kotlin单元测试、APK构建并检查合并Manifest不含INTERNET权限。

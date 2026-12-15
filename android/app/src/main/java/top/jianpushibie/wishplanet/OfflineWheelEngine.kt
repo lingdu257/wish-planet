@@ -2,6 +2,21 @@ package top.jianpushibie.wishplanet
 
 import kotlin.random.Random
 
+internal object WalletAccounts {
+    const val BATTLE = "battle"
+    const val REWARD = "reward"
+
+    fun label(key: String): String = when (key) {
+        BATTLE -> "战绩积分"
+        REWARD -> "奖励积分"
+        else -> "未知积分"
+    }
+
+    fun requireValid(key: String) {
+        require(key == BATTLE || key == REWARD) { "积分账户类型无效" }
+    }
+}
+
 internal data class WheelOption(
     val id: String,
     val label: String,
@@ -13,7 +28,8 @@ internal data class WheelDefinition(
     val id: String,
     val title: String,
     val options: List<WheelOption>,
-    val system: Boolean = false
+    val system: Boolean = false,
+    val sortOrder: Int = 0
 )
 
 internal data class OfflineHistoryEntry(
@@ -24,14 +40,22 @@ internal data class OfflineHistoryEntry(
     val optionLabel: String,
     val delta: Int,
     val balanceAfter: Int,
-    val note: String
+    val note: String,
+    val accountKey: String = WalletAccounts.REWARD,
+    val transactionId: String = id,
+    val legacy: Boolean = false
 )
 
 internal data class OfflineState(
-    val points: Int,
+    val battlePoints: Int,
+    val rewardPoints: Int,
     val wheels: List<WheelDefinition>,
     val history: List<OfflineHistoryEntry>
-)
+) {
+    val points: Int
+        get() = (battlePoints.toLong() + rewardPoints.toLong())
+            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
 
 internal data class SpinReceipt(
     val wheelTitle: String,
@@ -40,7 +64,9 @@ internal data class SpinReceipt(
     val selectedLabel: String,
     val requestedDelta: Int,
     val appliedDelta: Int,
-    val balanceAfter: Int
+    val accountKey: String,
+    val balanceAfter: Int,
+    val totalBalanceAfter: Int
 )
 
 internal fun weightedIndex(weights: List<Int>, random: Random = Random.Default): Int {
