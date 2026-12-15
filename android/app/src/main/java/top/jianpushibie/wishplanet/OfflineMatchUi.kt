@@ -67,7 +67,7 @@ internal fun MatchPage(
             )
         }
         Button(onClick = onAddMatch, modifier = Modifier.fillMaxWidth()) {
-            Text("＋ 录入本局战绩")
+            Text("录入本局战绩")
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("最近战绩", modifier = Modifier.weight(1f), color = MatchInk, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)

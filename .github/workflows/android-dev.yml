@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: wish-planet-offline-full-pipeline
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   verify-build-and-emulator:
