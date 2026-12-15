@@ -1,6 +1,8 @@
 package top.jianpushibie.wishplanet
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -118,43 +120,55 @@ internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
             }
             else -> {
                 Text("纪念册 · 最近"+history.size+"条记录",fontWeight=FontWeight.Bold)
-                if(history.isEmpty()) Text("完成对局、领取成就或获得奖品后，这里会留下纪念。")
-                history.forEach { event ->
-                    val type=event.optString("event_type")
-                    val payload=event.optJSONObject("payload")?:JSONObject()
-                    val title=when(type) {
-                        "match_settled"->"对局已记录";"honor_level_up"->"荣誉升级"
-                        "achievement_claimed"->"领取成就";"wish_changed"->"更新心愿"
-                        "prize_won"->"抽中奖品";"prize_fulfilled"->"奖品已兑现"
-                        "prize_declined"->"放弃兑奖";"card_received"->"获得道具"
-                        "rare_card_claimed"->"领取稀有道具";"contract_completed"->"完成契约"
-                        "challenge_completed"->"完成趣味挑战";"reward_task_completed"->"完成奖励任务"
-                        "vault_restored"->"恢复虚拟收藏";"truth_round_completed"->"完成真心话环节"
-                        "truth_reversal_accepted"->"双方同意交换提问权";else->"成长记录"
-                    }
-                    val detail=when(type) {
-                        "match_settled"->"淘汰 "+payload.optInt("kills")+" · 排名 "+payload.optInt("rank")+" · 入账 "+payload.optInt("earned")+"分"
-                        "honor_level_up"->"LV."+payload.optInt("level")+" · "+payload.optString("title")
-                        "achievement_claimed"->payload.optString("code")+" · +"+payload.optInt("points")+"分"
-                        "wish_changed"->(when(payload.optString("slot")){"short"->"短期";"medium"->"中期";else->"长期"})+" · "+(prizeNames[payload.optString("prize_id")]?:payload.optString("prize_id"))
-                        "prize_won","prize_fulfilled"->prizeNames[payload.optString("prize_id")]?:payload.optString("prize_id")
-                        "prize_declined"->"奖品："+(prizeNames[payload.optString("prize_id")]?:payload.optString("prize_id"))
-                        "card_received","rare_card_claimed"->"道具编号 "+payload.optInt("code")
-                        "contract_completed"->"契约等级 "+payload.optInt("tier")
-                        "challenge_completed"->"P"+payload.optInt("level")+" · 挑战编号 "+payload.optInt("task")
-                        "reward_task_completed"->"奖励任务等级 "+payload.optInt("tier")
-                        "vault_restored"->payload.optString("level")+" · "+payload.optString("title")
-                        else->""
-                    }
-                    Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(14.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            Text(title,fontWeight=FontWeight.Bold)
-                            if(detail.isNotBlank()) Text(detail)
-                            Text(event.optString("created_at"),style=MaterialTheme.typography.bodySmall,color=Color.Gray)
-                        }
+                if(history.isEmpty()) {
+                    Text("完成对局、领取成就或获得奖品后，这里会留下纪念。")
+                } else {
+                    LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max=560.dp),
+                        verticalArrangement=Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(history,key={it.optInt("id")}) { event -> GrowthEventCard(event,prizeNames) }
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun GrowthEventCard(event:JSONObject,prizeNames:Map<String,String>) {
+    val type=event.optString("event_type")
+    val payload=event.optJSONObject("payload")?:JSONObject()
+    val title=when(type) {
+        "match_settled"->"对局已记录";"honor_level_up"->"荣誉升级"
+        "achievement_claimed"->"领取成就";"wish_changed"->"更新心愿"
+        "prize_won"->"抽中奖品";"prize_fulfilled"->"奖品已兑现"
+        "prize_declined"->"放弃兑奖";"card_received"->"获得道具"
+        "rare_card_claimed"->"领取稀有道具";"contract_completed"->"完成契约"
+        "challenge_completed"->"完成趣味挑战";"reward_task_completed"->"完成奖励任务"
+        "vault_restored"->"恢复虚拟收藏";"truth_round_completed"->"完成真心话环节"
+        "truth_reversal_accepted"->"双方同意交换提问权";else->"成长记录"
+    }
+    val detail=when(type) {
+        "match_settled"->"淘汰 "+payload.optInt("kills")+" · 排名 "+payload.optInt("rank")+" · 入账 "+payload.optInt("earned")+"分"
+        "honor_level_up"->"LV."+payload.optInt("level")+" · "+payload.optString("title")
+        "achievement_claimed"->payload.optString("code")+" · +"+payload.optInt("points")+"分"
+        "wish_changed"->(when(payload.optString("slot")){"short"->"短期";"medium"->"中期";else->"长期"})+" · "+(prizeNames[payload.optString("prize_id")]?:payload.optString("prize_id"))
+        "prize_won","prize_fulfilled"->prizeNames[payload.optString("prize_id")]?:payload.optString("prize_id")
+        "prize_declined"->"奖品："+(prizeNames[payload.optString("prize_id")]?:payload.optString("prize_id"))
+        "card_received","rare_card_claimed"->"道具编号 "+payload.optInt("code")
+        "contract_completed"->"契约等级 "+payload.optInt("tier")
+        "challenge_completed"->"P"+payload.optInt("level")+" · 挑战编号 "+payload.optInt("task")
+        "reward_task_completed"->"奖励任务等级 "+payload.optInt("tier")
+        "vault_restored"->payload.optString("level")+" · "+payload.optString("title")
+        else->""
+    }
+    Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text(title,fontWeight=FontWeight.Bold)
+            if(detail.isNotBlank()) Text(detail)
+            Text(event.optString("created_at"),style=MaterialTheme.typography.bodySmall,color=Color.Gray)
         }
     }
 }
