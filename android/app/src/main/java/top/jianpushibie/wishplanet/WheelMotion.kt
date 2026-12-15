@@ -32,6 +32,7 @@ internal data class WheelOutcome(val labels:List<String>,val index:Int,val title
 @Composable
 internal fun WheelGraphic(labels:List<String>,angle:Float,modifier:Modifier=Modifier) {
     val n=labels.size.coerceAtLeast(2)
+    val textPaint=remember(n){Paint(Paint.ANTI_ALIAS_FLAG)}
     Canvas(modifier.aspectRatio(1f)) {
         val radius=size.minDimension*0.44f
         val c=center
@@ -40,18 +41,16 @@ internal fun WheelGraphic(labels:List<String>,angle:Float,modifier:Modifier=Modi
         rotate(angle,c) {
             for(i in 0 until n) drawArc(wheelColors[i%wheelColors.size],start+i*360f/n,360f/n-1.2f,true,
                 Offset(c.x-radius,c.y-radius),Size(radius*2,radius*2))
-            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color=android.graphics.Color.WHITE
-                textAlign=Paint.Align.CENTER
-                textSize=(radius * if(n>16) .085f else .13f).coerceAtLeast(9f)
-                typeface=android.graphics.Typeface.DEFAULT_BOLD
-            }
+            textPaint.color=android.graphics.Color.WHITE
+            textPaint.textAlign=Paint.Align.CENTER
+            textPaint.textSize=(radius * if(n>16) .085f else .13f).coerceAtLeast(9f)
+            textPaint.typeface=android.graphics.Typeface.DEFAULT_BOLD
             for(i in labels.indices) {
                 val a=Math.toRadians((-90f+i*360f/n).toDouble())
                 val label=if(n>16)(i+1).toString() else labels[i].take(if(n<=6)6 else 3)
                 val x=c.x+(radius*.69f*cos(a)).toFloat()
-                val y=c.y+(radius*.69f*sin(a)).toFloat()-(paint.ascent()+paint.descent())/2f
-                drawContext.canvas.nativeCanvas.drawText(label,x,y,paint)
+                val y=c.y+(radius*.69f*sin(a)).toFloat()-(textPaint.ascent()+textPaint.descent())/2f
+                drawContext.canvas.nativeCanvas.drawText(label,x,y,textPaint)
             }
             drawCircle(Color.White,radius*.20f,c)
             drawCircle(Color(0xFFC9B3DB),radius*.11f,c)
