@@ -105,6 +105,9 @@ jobs:
             review-source-sha.txt
             review-signature.txt
             review-permissions.txt
+            scripts/review_pages.py
+            scripts/review_device_smoke.py
+            docs/VIVO_ACCEPTANCE.md
           if-no-files-found: warn
           overwrite: true
       - name: Upload emulator evidence
@@ -115,3 +118,40 @@ jobs:
           path: review-evidence/
           if-no-files-found: warn
           overwrite: true
+
+  compatibility:
+    needs: review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wish-planet-phase07-offline-review-apk
+          path: bundle
+      - name: Check APK digest from review job
+        working-directory: bundle
+        run: sha256sum -c review-apk-sha256.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            adb install bundle/android/app/build/outputs/apk/debug/app-debug.apk
+            python scripts/review_pages.py --compat --out compat-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compatibility-api-${{ matrix.api }}
+          path: compat-evidence/

@@ -84,7 +84,7 @@ internal fun WheelGraphic(labels:List<String>,angle:State<Float>,modifier:Modifi
                         translationY=labelSin[index]*labelDistancePx
                         rotationZ=-angle.value
                     },
-                    color=Color.White,
+                    color=Color(0xFF180F21),
                     fontSize=labelFontSize,
                     fontWeight=FontWeight.Bold,
                     textAlign=TextAlign.Center,

@@ -72,8 +72,8 @@ internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
             val largeText = LocalDensity.current.fontScale > 1.3f
-            val sideBySide = maxWidth >= (if (largeText) 420.dp else 310.dp)
-            val diameter = minOf(maxWidth, if (landscape) 132.dp else 164.dp)
+            val sideBySide = landscape && maxWidth >= (if (largeText) 420.dp else 340.dp)
+            val diameter = minOf(maxWidth, if (landscape) 138.dp else 158.dp)
             val wheel: @Composable () -> Unit = {
                 WheelGraphic(settlementLabels, fixedWheelAngle, Modifier.size(diameter))
             }
@@ -86,7 +86,7 @@ internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
                 }
             }
             if (sideBySide) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.align(Alignment.Center).widthIn(max = 510.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     wheel()
                     Column(Modifier.weight(1f)) { details() }
                 }

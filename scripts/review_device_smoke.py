@@ -9,7 +9,6 @@ import xml.etree.ElementTree as ET
 PACKAGE = "top.jianpushibie.wishplanet.review"
 ACTIVITY = PACKAGE + "/top.jianpushibie.wishplanet.MainActivity"
 OUT = pathlib.Path("review-evidence")
-OUT.mkdir(exist_ok=True)
 PERF = {}
 
 
@@ -207,9 +206,17 @@ def swipe_vertical_scrollable(up, distance=300):
         width, height = x2 - x1, y2 - y1
         if height >= 120 and not any(child.get("selected") == "true" for child in node.iter("node")):
             candidates.append((width * height, x1, y1, x2, y2))
-    if not candidates:
-        raise AssertionError("No vertical scrollable content container found")
-    _, x1, y1, x2, y2 = max(candidates)
+    if candidates:
+        _, x1, y1, x2, y2 = max(candidates)
+    else:
+        # The content fits after the header collapses. LazyColumn can still
+        # dispatch drag deltas although accessibility exposes no scroll action.
+        row = next((n for n in root.iter("node") if n.get("scrollable") == "true"
+                    and any(c.get("selected") == "true" for c in n.iter("node"))), None)
+        if row is None:
+            raise AssertionError("No navigation or vertical scroll region")
+        x1, _, x2, y1 = map(int, re.findall(r"-?\d+", row.get("bounds")))
+        _, _, _, y2 = map(int, re.findall(r"-?\d+", next(root.iter("node")).get("bounds")))
     x = (x1 + x2) // 2
     margin = max(50, min(90, int((y2 - y1) * 0.12)))
     if up:
@@ -239,7 +246,8 @@ def scroll_until(predicate, up):
             return root
         if attempt < 8:
             swipe_vertical_scrollable(up, distance=900)
-    raise AssertionError("Settlement page did not reach the requested scroll position")
+    screenshot("scroll-target-failure")
+    raise AssertionError("Page did not reach the requested scroll position")
 
 
 def check_settlement_layout(variant="portrait"):
@@ -249,6 +257,10 @@ def check_settlement_layout(variant="portrait"):
     question = "你最喜欢我们游戏中的哪个瞬间？"
     header = ("心愿乐园", "只读预览", "刷新")
     expanded = scroll_until(lambda r: all(text_bounds(r, t) for t in (*header, title, tab)), False)
+    # Scrolling to the absolute start removes any retained list offset
+    # after a font change, even when part of the header was already visible.
+    swipe_vertical_scrollable(False, distance=1000)
+    expanded = dump()
     first_tab = text_bounds(expanded, tab)
     assert text_bounds(expanded, title)[1] >= first_tab[3]
     screenshot(variant + "-settlement-expanded")
@@ -261,8 +273,13 @@ def check_settlement_layout(variant="portrait"):
     q = text_bounds(truth, question)
     assert pinned[3] <= q[1] and q[3] <= text_bounds(truth, "结束交流")[1]
     screenshot(variant + "-settlement-truth")
-    restored = scroll_until(lambda r: text_bounds(r, tab) == first_tab and all(text_bounds(r, t) for t in header), False)
-    assert text_bounds(restored, title)
+    restored = scroll_until(lambda r: all(text_bounds(r, t) for t in (*header, title, tab)), False)
+    swipe_vertical_scrollable(False, distance=1000)
+    restored = dump()
+    # The selected text can shift horizontally as the scrollable tab strip
+    # recenters. Compare its top edge and the independent header anchors.
+    assert abs(text_bounds(restored, tab)[1] - first_tab[1]) <= 3
+    assert all(abs(text_bounds(restored, t)[1] - text_bounds(expanded, t)[1]) <= 3 for t in header)
     screenshot(variant + "-settlement-restored")
 
 
@@ -636,8 +653,12 @@ def main():
 
 
 if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
     try:
         main()
+    except Exception:
+        screenshot("last-failure")
+        raise
     finally:
         shell("input", "keyevent", "KEYCODE_BACK")
         shell("settings", "put", "system", "font_scale", "1.0")

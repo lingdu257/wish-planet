@@ -296,6 +296,38 @@ private fun demoSnapshot(admin:Boolean):Snapshot {
         offers,vault,messages,spin,accounts,wheelChoices,growth,adminAudit)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReviewToolbar(admin: Boolean, landscape: Boolean, switchRole: () -> Unit, refresh: () -> Unit, reset: () -> Unit) {
+    val identity: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("心愿乐园", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Text("只读预览", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+            }
+            Text("本地示例", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    val actions: @Composable () -> Unit = {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (admin) "管理端" else "陪玩端", Modifier.align(Alignment.CenterVertically),
+                style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = switchRole) { Text(if (admin) "切换陪玩端" else "切换管理端") }
+            TextButton(onClick = refresh) { Text("刷新") }
+            TextButton(onClick = reset) { Text("重置预览") }
+        }
+    }
+    if (landscape) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.align(Alignment.CenterVertically)) { identity() }
+            actions()
+        }
+    } else {
+        identity()
+        actions()
+    }
+}
+
 @Composable
 private fun WishPlanet() {
     val base = API_ROOT
@@ -565,7 +597,11 @@ private fun WishPlanet() {
                             fontWeight = FontWeight.Bold
                         )
                     } else if (reviewPreview) {
-                        Text("心愿乐园", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        ReviewToolbar(previewAdmin, isLandscape, switchRole = {
+                            previewAdmin = !previewAdmin
+                            snapshot = demoSnapshot(previewAdmin)
+                            tab = 0
+                        }, refresh = ::refresh, reset = ::disconnect)
                     } else if (isLandscape) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -574,7 +610,7 @@ private fun WishPlanet() {
                         ) {
                             Text("心愿乐园", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(
-                                if (reviewPreview) "内部审核版 · RC16-review" else "原生安卓开发版 · RC16",
+                                "原生安卓开发版 · RC16",
                                 color = MaterialTheme.colorScheme.secondary,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -582,43 +618,12 @@ private fun WishPlanet() {
                     } else {
                         Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            if (reviewPreview) "内部审核版 · RC16-review" else "原生安卓开发版 · RC16",
+                            "原生安卓开发版 · RC16",
                             color = MaterialTheme.colorScheme.secondary,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
-                    Spacer(Modifier.height(if (isImeVisible) 2.dp else 8.dp))
-                    if (reviewPreview && !isImeVisible) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(50.dp)
-                            ) {
-                                Text(
-                                    "只读预览",
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                            Text(
-                                "示例数据 · 不连接服务器",
-                                modifier = Modifier.weight(1f),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            TextButton(
-                                onClick = { previewAdmin = !previewAdmin; snapshot = demoSnapshot(previewAdmin); tab = 0 },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(if (previewAdmin) "切换陪玩端" else "切换管理端")
-                            }
-                        }
-                    }
+                    if (!reviewPreview) Spacer(Modifier.height(if (isImeVisible) 2.dp else 8.dp))
                     if (notice.isNotBlank() && !isImeVisible &&
                         !(reviewPreview && notice.startsWith("内部审核预览"))
                     ) {
@@ -646,14 +651,13 @@ private fun WishPlanet() {
                                 else if (data.admin) "管理端" else "陪玩端",
                                 style = MaterialTheme.typography.bodySmall
                             )
-                        } else {
+                        } else if (!reviewPreview) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    if (reviewPreview) (if (data.admin) "管理端" else "陪玩端")
-                                    else if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
+                                    if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
                                     modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -667,7 +671,7 @@ private fun WishPlanet() {
                                     onClick = { disconnect() },
                                     enabled = !busy && pending == null,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) { Text(if (reviewPreview) "重置预览" else "退出") }
+                                ) { Text("退出") }
                             }
                         }
                         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

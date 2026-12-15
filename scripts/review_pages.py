@@ -111,17 +111,24 @@ def verify_and_install(apk, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--vivo", action="store_true")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--vivo", action="store_true")
+    target.add_argument("--compat", action="store_true")
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--sha256")
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=Path, default=Path("vivo-evidence-" + time.strftime("%Y%m%d-%H%M%S")))
     args = parser.parse_args()
     model = {key: qa.shell("getprop", "ro.product." + key).strip() for key in ("manufacturer", "model", "device", "cpu.abi")}
     model["sdk"] = qa.shell("getprop", "ro.build.version.sdk").strip()
     model["product"] = qa.shell("getprop", "ro.vivo.product.model").strip()
     if args.vivo:
+        if args.apk is None and args.sha256 is None:
+            bundle = Path(__file__).resolve().parents[1]
+            relative = Path("android/app/build/outputs/apk/debug/app-debug.apk")
+            args.apk = bundle / relative
+            args.sha256 = (bundle / "review-apk-sha256.txt").read_text().split()[0]
         if not args.apk or not args.sha256:
-            parser.error("--vivo 需要 --apk 和 --sha256")
+            parser.error("指定外部 APK 时需要同时提供 --apk 和 --sha256")
         if (model["manufacturer"].lower() != "vivo" or model["sdk"] != "36"
                 or not any("PD2551" in v.upper() for v in model.values())):
             raise RuntimeError("设备与验收目标不符：" + str(model))
@@ -135,12 +142,21 @@ def main():
     settings = {key: qa.shell("settings", "get", "system", key).strip()
                 for key in ("font_scale", "user_rotation", "accelerometer_rotation")}
     try:
-        qa.set_rotation(0)
+        if not args.compat:
+            qa.set_rotation(0)
         qa.shell("settings", "put", "system", "font_scale", "1.0")
         qa.shell("am", "force-stop", qa.PACKAGE)
         qa.launch()
         assert qa.wait_visible_contains("只读预览")
         assert qa.visible("切换陪玩端")
+        if args.compat:
+            role_switch("切换陪玩端")
+            open_page("结算转盘")
+            qa.check_settlement_layout()
+            qa.tap("本地转盘动画预览")
+            assert qa.wait_visible_contains("本地转盘预览完成")
+            capture("compat-wheel-result")
+            return
         sample_pages()
         if args.vivo:
             open_page("结算转盘")
