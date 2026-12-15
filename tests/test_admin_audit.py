@@ -46,3 +46,22 @@ def test_account_activation_is_audited_and_phone_is_admin_only(tmp_path):
     assert c.get('/admin/audit',headers=h()).status_code==403
     assert c.get('/admin/accounts',headers=h()).status_code==403
     assert c.get('/admin/accounts',headers=h('admin')).headers['cache-control']=='no-store'
+
+
+def test_admin_audit_cursor_and_append_only(tmp_path):
+    import sqlite3
+    path=tmp_path/'audit-cursor.db'
+    c=TestClient(create_app(path,'a'*40,'b'*40,100000))
+    for i in range(3):
+        body={'kind':'gift','value':f'G{33-i:02}'}
+        assert post(c,'/admin/wheel/preset','admin',f'audit-page-{i}',body).status_code==200
+    first=c.get('/admin/audit',params={'limit':2},headers=h('admin')).json()
+    assert len(first['events'])==2 and isinstance(first['next_cursor'],int)
+    second=c.get('/admin/audit',params={'limit':2,'before':first['next_cursor']},headers=h('admin')).json()
+    assert len(second['events'])==1
+    assert c.get('/admin/audit',params={'limit':101},headers=h('admin')).status_code==422
+    with sqlite3.connect(path) as db:
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("UPDATE admin_audit SET target='tampered' WHERE rowid=1")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("DELETE FROM admin_audit WHERE rowid=1")
