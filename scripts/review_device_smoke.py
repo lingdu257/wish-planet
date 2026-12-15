@@ -269,8 +269,20 @@ def main():
     shell("dumpsys", "gfxinfo", PACKAGE, "reset")
     tap_fast("本地转盘动画预览")
     time.sleep(0.25)
-    assert visible_contains("幸运转盘"), "Wheel result dialog did not open"
     screenshot("06-wheel-animation-start")
+    if not visible_contains("幸运转盘"):
+        (OUT / "logcat-wheel-dialog-failure.txt").write_text(
+            shell("logcat", "-d", "-t", "500"), encoding="utf-8"
+        )
+        root = dump()
+        texts = [
+            n.get("text", "") for n in root.iter("node")
+            if n.get("text", "").strip()
+        ]
+        raise AssertionError(
+            "Wheel result dialog did not open; visible texts: "
+            + " | ".join(texts[:80])
+        )
     time.sleep(2.4)
     assert wait_visible_contains("本地转盘预览完成", timeout=4), "Wheel animation did not complete"
     capture_gfxinfo("wheel-animation")
