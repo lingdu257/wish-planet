@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSp
+import androidx.compose.ui.unit.sp
 
 private val wheelColors=listOf(Color(0xFF9571B4),Color(0xFF82AF9A),Color(0xFF84A6C6),Color(0xFFD29AB5),Color(0xFFC9A66B),Color(0xFFAC90CB))
 
@@ -56,9 +56,10 @@ internal fun WheelGraphic(labels:List<String>,angle:State<Float>,modifier:Modifi
         val diameterPx=with(density){minOf(maxWidth,maxHeight).toPx()}
         val radiusPx=diameterPx*0.44f
         val labelDistancePx=radiusPx*0.69f
-        val labelFontSize=with(density){
-            (radiusPx*if(n>16) .085f else .13f).coerceAtLeast(9f).toSp()
-        }
+        val labelFontSize=(
+            (radiusPx*if(n>16) .085f else .13f).coerceAtLeast(9f) /
+                density.density / density.fontScale
+        ).sp
         Box(Modifier.fillMaxSize().graphicsLayer { rotationZ=angle.value }) {
             // The sector surface is rasterized once; the animation changes only layer transforms.
             Canvas(Modifier.fillMaxSize()) {
