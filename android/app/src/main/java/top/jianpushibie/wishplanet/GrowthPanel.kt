@@ -35,6 +35,9 @@ internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
     val collection = remember(progress) { progress.optJSONArray("collection").growthRows() }
     val prizeNames = remember(collection) { collection.associate { it.optString("id") to it.optString("name") } }
     val history = remember(growth) { growth.optJSONArray("events").growthRows() }
+    val unlockedAchievementCount = remember(achievements) {
+        achievements.count { it.optInt("progress")>=it.optInt("target") }
+    }
     val unlockedAchievements = remember(achievements) {
         achievements.filter { it.optInt("progress")>=it.optInt("target") }.take(8)
     }
@@ -96,7 +99,7 @@ internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
                                 Card(colors=CardDefaults.cardColors(containerColor=Color.White)) {
                                     Column(Modifier.padding(12.dp)) {
                                         Text(label,style=MaterialTheme.typography.bodySmall)
-                                        Text(when(i){0->"LV."+level;1->unlockedAchievements.size.toString();else->litCollectionCount.toString()},fontWeight=FontWeight.Bold)
+                                        Text(when(i){0->"LV."+level;1->unlockedAchievementCount.toString();else->litCollectionCount.toString()},fontWeight=FontWeight.Bold)
                                     }
                                 }
                             }
