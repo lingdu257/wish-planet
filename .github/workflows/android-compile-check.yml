@@ -1,18 +1,16 @@
-name: Android source compile check
+name: Offline Kotlin compile check
+
 on:
   push:
     branches:
-      - work/phase-02-ledger-audit-20261214
-      - work/phase-03-draw-wheel-20261214
-      - work/phase-04-gameplay-20261215
-      - work/phase-05-growth-20261215
-      - work/phase-06-admin-20261215
-      - work/phase-07-ui-qa-20261215-r2
+      - work/offline-standalone-20261215
     paths:
       - 'android/**'
       - '.github/workflows/android-compile-check.yml'
+
 permissions:
   contents: read
+
 jobs:
   compile:
     runs-on: ubuntu-24.04
@@ -26,11 +24,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Install Android compile SDK
+      - name: Install Android SDK
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          SDK_ROOT="$ANDROID_HOME"
           test -n "$SDK_ROOT"
           SDKMANAGER="$(command -v sdkmanager || true)"
           if [[ -z "$SDKMANAGER" ]]; then
@@ -38,7 +36,6 @@ jobs:
           fi
           test -n "$SDKMANAGER"
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-      - name: Compile Kotlin source only (no APK assembly)
+      - name: Compile and run local tests
         working-directory: android
-        run: gradle --no-daemon :app:compileDebugKotlin
+        run: gradle --no-daemon :app:testDebugUnitTest :app:compileDebugKotlin

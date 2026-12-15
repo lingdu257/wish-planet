@@ -1,31 +1,27 @@
-name: Android development build
+name: Android offline APK build
+
 on:
   workflow_dispatch:
   push:
-    branches: [main, work/phase-07-ui-qa-20261215-r2]
+    branches:
+      - work/offline-standalone-20261215
     paths:
       - '.github/workflows/android-dev.yml'
       - 'android/**'
-      - 'backend/**'
-      - 'tests/**'
+
 permissions:
   contents: read
+
 concurrency:
-  group: wish-planet-development-build
+  group: wish-planet-offline-build
   cancel-in-progress: false
+
 jobs:
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Verify backend contracts
-        run: |
-          python -m pip install -r requirements-dev.txt
-          python -m pytest -q
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -37,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          SDK_ROOT="$ANDROID_HOME"
           test -n "$SDK_ROOT"
           if [[ ! -d "$SDK_ROOT/platforms/android-35" || ! -x "$SDK_ROOT/build-tools/35.0.0/apksigner" ]]; then
             SDKMANAGER="$(command -v sdkmanager || true)"
@@ -47,25 +43,29 @@ jobs:
             test -n "$SDKMANAGER"
             "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
           fi
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          test -d "$SDK_ROOT/platforms/android-35"
-          test -x "$SDK_ROOT/build-tools/35.0.0/apksigner"
-      - name: Compile review APK and unsigned release candidate
+      - name: Run local logic tests and build the installable APK
         working-directory: android
-        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease
-      - name: Verify unsigned release variant
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify offline APK identity, permissions and signature
         shell: bash
         run: |
           set -euo pipefail
-          APK=android/app/build/outputs/apk/release/app-release-unsigned.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='top.jianpushibie.wishplanet'"
-          sha256sum "$APK"
-      - name: Verify APK signature
-        run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk
-          sha256sum android/app/build/outputs/apk/debug/app-debug.apk
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='top.jianpushibie.wishplanet.offline'"
+          "$AAPT" dump permissions "$APK" | tee offline-permissions.txt
+          if grep -Fq 'android.permission.INTERNET' offline-permissions.txt; then
+            echo "Offline APK unexpectedly requests network access" >&2
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose "$APK"
+          sha256sum "$APK" | tee offline-apk-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: wish-planet-phase07-internal-review-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: wish-planet-offline-apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            offline-apk-sha256.txt
+            offline-permissions.txt
           if-no-files-found: error
