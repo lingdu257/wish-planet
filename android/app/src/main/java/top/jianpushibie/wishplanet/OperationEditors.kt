@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -158,7 +159,7 @@ internal fun MatchEditor(plans: JSONArray, enabled: Boolean, propose: (String, J
         }
         AnimatedVisibility(
             visible=advanced,
-            enter=expandVertically(animationSpec=spring<Int>(dampingRatio=0.9f,stiffness=Spring.StiffnessMediumLow)),
+            enter=expandVertically(animationSpec=spring<IntSize>(dampingRatio=0.9f,stiffness=Spring.StiffnessMediumLow)),
             exit=shrinkVertically(animationSpec=spring<Int>(dampingRatio=0.9f,stiffness=Spring.StiffnessMediumLow))
         ) {
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
