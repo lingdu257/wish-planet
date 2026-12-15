@@ -11,13 +11,14 @@
 ## Git状态
 - 旧在线工程分支保留：`work/phase-07-ui-qa-20261215-r2`
 - 当前离线分支：`work/offline-standalone-20261215`
-- 当前代码提交：`7d18691673eb3a9897bdfe106ed6382e4271c85e`
+- Android源码提交：`7d18691673eb3a9897bdfe106ed6382e4271c85e`
+- 最新文档提交：`41ad139b832531cc4da482ffa751d5610c46a433`
 - 基于旧分支提交：`c6523f1a25dc648551987c5cb460379068e9fbb8`
 - 未修改main、未部署服务器、未操作生产数据库。
 
 ## APK构建结果
 
-<badge color="success">构建与模拟器验收通过</badge>
+**状态：构建与模拟器验收通过**
 
 - 包名：`top.jianpushibie.wishplanet.offline`
 - 版本：1.0.0 / versionCode 1
@@ -32,7 +33,6 @@
 - 最终合并Manifest未包含INTERNET权限；仅有AndroidX生成的DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION。
 
 ## 自动化实测
-
 - APK安装并启动成功。
 - 幸运积分转盘实际抽中+6积分。
 - 积分流水生成成功。
@@ -42,7 +42,6 @@
 - 单元测试覆盖权重选择索引、非法权重、积分不为负数和整数上限。
 
 ## 当前功能
-
 - 本地积分初始余额0；不读取旧服务器余额。
 - 默认幸运积分转盘：+1至+10，权重30/24/18/12/8/6/4/3/2/1，无空奖。
 - 默认普通随机选择转盘，可编辑、可删除。
