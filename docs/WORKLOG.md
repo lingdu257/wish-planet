@@ -376,3 +376,12 @@
 - Run 49448947420失败于 `assert_orientation(True)`，错误为“Cannot read emulator display bounds”。检查UIAutomator XML结构：hierarchy根节点只有rotation属性，bounds位于其第一个子node；之前脚本从root直接取bounds，故方向断言自身出错，不能判断旋转失败。
 - 提交 `28108d7830c07bf08ef9c060a162c5f60b56a4b5`，改为从第一个node取bounds，并将hierarchy rotation保留在错误诊断中。
 - 下一轮重新验证wm user-rotation lock与实际屏幕宽高，再继续费用/IME测试。
+
+
+## 2026-12-15｜IME输入框可见截图通过，修正收起后按钮可见断言
+- Run 49449576433已执行到键盘收起后断言，Evidence Artifact 16836958684已下载、解压并检查。06-landscape.png尺寸2400x1080，XML rotation=1，证明模拟器实际进入横屏。
+- 08-keyboard-open.png截图中紧凑顶栏仅显示应用名和管理端预览状态，输入框label与紫色边框位于数字键盘上方，无遮挡；08b-keyboard-typed.png显示1234已输入且EditText focused=true。IME期间UI缺陷在模拟器中已获得明确截图证据。
+- 该Run的失败断言是键盘收起后“创建账单”按钮必须立即出现在当前视口。FeeIntro.kt把可用本金、说明、输入框、金额提示、Button及备注全部放入一个Panel，再作为LazyColumn单个item；之前只滚动到输入框可见，并没有滚动到Panel尾部，故按钮在当前viewport之外是合理可能。失败证据尚不足以判定应用逻辑故障。
+- 新脚本 `58ec45211444dcef27039a24cde85e556edb1693`：Back后截图；确认IME确实隐藏；确认1234值仍保留；若按钮未显示，按真实scrollable节点bounds最多继续滑动3次，逐次截图，再确认“创建账单”可达。
+- 新增IME状态regex最初在Python raw string多转义了一层，随后 `dacff803e5290c9d3f888dac4d704c1dbdab81a4`修正。新CI待运行。
+- 没有改业务FeePage.kt或生产API；阶段07仍92%，60fps及真机验收仍未通过。
