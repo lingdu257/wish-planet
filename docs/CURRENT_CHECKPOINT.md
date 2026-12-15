@@ -1,7 +1,7 @@
 # 当前项目检查点｜心愿乐园
 2026-12-15：阶段01–06全部完成；阶段07待开始。项目累计74.0%。
 - 当前分支：work/phase-06-admin-20261215
-- 当前分支头提交：5a8b40f2c223a40da3e552290711aa4d447e5efb（阶段06实现与测试）；文档更新提交随后追加。
+- 阶段06功能实现与测试基线提交：5a8b40f2c223a40da3e552290711aa4d447e5efb；最新文档状态以本文件、PHASE_06_ADMIN.md和WORKLOG.md为准。
 - 阶段06后端最终：156 passed、0 failed、1 warning（Run 49435567573，26.45秒）。
 - 阶段06 Android Kotlin最终：BUILD SUCCESSFUL in 23s（Run 49435541472；只编译Kotlin源码，无APK）。
 - 管理员审计：统一once事务成功写入与业务同事务提交；账户首次关联单独审计；幂等重放不重复；审计表append-only；管理员只读；no-store；分页游标有效。
