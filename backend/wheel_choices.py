@@ -53,8 +53,9 @@ def register(app,rules,auth,permit,tx,once,fail):
                 opts=options(c,kind)
                 preset=c.execute('SELECT value FROM wheel_presets WHERE kind=?',(kind,)).fetchone()
                 latest=c.execute('SELECT value,label,mode FROM wheel_recommendations WHERE kind=?',(kind,)).fetchone()
-                out.append({'kind':kind,'options':opts,
-                    'preset':next((x for x in opts if preset and x['value']==preset['value']),None),
+                visible_preset=next((x for x in opts if preset and x['value']==preset['value']),None)
+                out.append({'kind':kind,'options':opts,'preset':visible_preset,
+                    'preset_invalid':bool(preset and visible_preset is None),
                     'latest':dict(latest) if latest else None})
             return {'categories':out}
 
