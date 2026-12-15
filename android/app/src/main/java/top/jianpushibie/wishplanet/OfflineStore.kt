@@ -105,7 +105,7 @@ internal class OfflineStore(
                 title = cleanTitle,
                 options = options,
                 system = existing?.system ?: false,
-                sortOrder = existing?.sortOrder ?: currentWheels.size
+                sortOrder = existing?.sortOrder ?: ((currentWheels.maxOfOrNull { it.sortOrder } ?: -1) + 1)
             )
             val values = ContentValues().apply {
                 put("wheel_id", wheel.id)
@@ -716,6 +716,7 @@ internal class OfflineStore(
         }
         require(snapshot.wheels.isNotEmpty() && snapshot.wheels.size <= MAX_WHEELS) { "转盘数量无效" }
         require(snapshot.wheels.map { it.id }.distinct().size == snapshot.wheels.size) { "转盘编号重复" }
+        require(snapshot.wheels.map { it.sortOrder }.distinct().size == snapshot.wheels.size) { "转盘排序重复" }
         snapshot.wheels.forEach { validateWheel(it) }
         require(snapshot.legacyHistory.map { it.id }.distinct().size == snapshot.legacyHistory.size) {
             "旧版历史记录编号重复"
@@ -748,6 +749,7 @@ internal class OfflineStore(
 
     private fun validateWheel(wheel: WheelDefinition) {
         require(wheel.id.isNotBlank()) { "转盘编号不能为空" }
+        require(wheel.sortOrder >= 0) { "转盘排序无效" }
         require(wheel.title.isNotBlank() && wheel.title.length <= 24) { "转盘名称需为1到24个字" }
         validateOptions(wheel.options)
     }
