@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from backend.app import create_app
 
