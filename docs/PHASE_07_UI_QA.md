@@ -275,3 +275,11 @@
 - 性能诊断仍不通过60fps：headless SwiftShader gfxinfo角色切换14/14、商城导航13/13、商城滚动52/55、未录屏转盘39/40、键盘交互235/250为janky；Perfetto出现约319ms的Choreographer/traversal峰值。此数据受CI软件渲染和测试操作影响，不能代表真实设备，但必须如实保留为诊断警报。
 - 阶段07继续保持92%，阶段07.6真机视觉、帧率、滚动、IME、横竖屏、字体与后台恢复验收未完成；不合并main、不部署、不改生产数据库、不生成正式release APK。
 
+## 2026-12-15｜顶部区域折叠滚动修复与模拟器视觉验收
+- 用户真机截图确认：页面上滑时应用标题、预览提示、角色操作行及消息/免费转盘快捷入口仍固定在顶部，导致内容可视高度过小、页面显得拥挤。
+- 源码提交 `099d8483470c92a4bc02d459806501bda46fdd9a`（`fix(ui): collapse preview header with page scrolling`）：在主页面接入NestedScrollConnection；上滑先收起完整顶部标题/预览状态/角色与操作区，下滑在内容回到顶部后恢复；TabRow保留为固定导航，键盘和方向切换时重置折叠状态；顶部状态提示压缩为单一只读标识，消息与免费抽奖快捷入口合并为一行。业务规则、奖励概率、账本及API合同未改。
+- 自动化测试提交 `49e3bfd86992cf549ad9a202086a0884abff9aba`：新增可视区域检查与上下滑动测试。Run #40 `49474035570`成功，证据截图 `05b-header-expanded.png` 与 `05c-header-collapsed.png`确认展开时完整显示、上滑后标题/预览/操作区完全收起、TabRow仍固定可用。Run日志输出完整PASS；横竖屏、费用IME输入/收起、角色切换、转盘动画和玩法转盘回归均通过。
+- Kotlin compile-only Run #70 `49473951897`成功；Debug APK构建/签名Run #23 `49473951967`成功；Run #40 APK构建、包名和v2签名、模拟器交互、Perfetto分析、Artifact上传全部成功。
+- 新审核APK Artifact `16849755145`，SHA-256 `60bfa90a1da34d4048f642cf1a358329a46083aade7527076a8052c35a3549f3`，包名 `top.jianpushibie.wishplanet.review`，versionCode 16，versionName `0.16.0-dev-review`；证据Artifact `16847794976`。仍为离线只读示例包，不连接服务器，不提交真实业务。
+- CI headless SwiftShader帧统计仍显示较高jank（角色切换94.74%、商城导航85.71%、商城滚动91.67%、转盘92.98%、键盘83.96%），Perfetto存在约247ms Choreographer/traversal峰值。该环境为软件渲染和模拟器，不代表vivo真机帧率；不能宣称60fps通过。需真机复测。
+- 当前分支HEAD已继续到 `f3fd64dd55f77d3dbd26df5dfa40f703b389c568`（仅将自动化手势距离调整为完整折叠动作；Run #41复测仍在执行）。阶段07维持92%、项目累计88.72%；真机视觉/60fps/滚动/IME/方向/字体/后台恢复仍待vivo PD2551验收。未合并main、未部署、未改生产数据库、未发布正式release APK。
