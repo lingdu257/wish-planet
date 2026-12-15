@@ -2,7 +2,7 @@
 
 日期：2026-12-15  
 分支：work/offline-standalone-20261215  
-状态：首轮源码与测试已写入待提交工作树；CI和Android 36整合验收待执行。
+状态：完成。39项单元测试、Kotlin编译、Debug APK构建、签名/离线权限检查及Android 36模拟器业务回归全部通过。
 
 ## 1. 本阶段范围
 
@@ -155,9 +155,21 @@ R2只负责：
 
 工作流是自动编译和测试执行器；源码审计、规则比对、缺陷分析和代码修改由开发过程直接完成，不把工作流日志当作代码审计。
 
-## 8. 当前未宣称完成的事项
+## 8. 最终CI与模拟器验收
 
-- 源码首轮已写入待提交工作树，尚未由整合工作流编译。
-- Robolectric和模拟器测试未通过前，不宣称R2完成。
-- 本阶段不生成正式release APK，不改main，不部署服务器。
-- 仍需R9在vivo PD2551 / Android 16真机验收。
+- 统一工作流：Run 49499238701，结论success。
+- 39项单元测试全部通过：R1数据库13、原转盘5、R2规则9、R2数据库12。
+- Gradle Kotlin编译、testDebugUnitTest和assembleDebug全部成功。
+- APK包名：top.jianpushibie.wishplanet.offline。
+- APK SHA-256：eb86318893c349b484fe80035f9a89853c4a3e54f4ea23af4a2bd4bced8437ce。
+- GitHub Artifact：16858219330，名称wish-planet-offline-apk-and-qa。
+- APK v2签名验证成功，合并Manifest无android.permission.INTERNET。
+- Android 36模拟器完整回归成功：幸运积分转盘实际抽中+7，强制停止重启后仍为+7；手动录入20淘汰、第一名，原始31分，按单局上限入账30战绩积分；战绩记录、积分流水和本地备份入口正常。
+- 自动化输出：PASS: offline APK launched; weighted wheel spun; manual match settled; ledger and backup controls visible.
+- 自动化输出：PASS: reward points before=0, after spin=7, after restart=7, battle points after match=30.
+
+## 9. 最终结论
+
+R2完成。战绩手动录入、规则计分、连胜、单局/每日/每周额度、SQLite原子结算、重复提交保护、失败回滚、v1/v2/v3备份兼容、39项测试和Android 36模拟器业务验收均通过。
+
+本APK是R2开发验证Debug包，不是完整玩法正式发布包。vivo PD2551 / Android 16真机验收留在R9；未改main、未部署服务器、不申请INTERNET权限。

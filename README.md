@@ -4,14 +4,9 @@
 
 ## 当前真实状态
 
-已完成R1本地SQLite双钱包与永久积分流水。R2正在移植手动战绩录入、积分结算、额度和连胜。当前已安装的1.0.0仍只是最小离线原型，不是完整玩法版。
+R1 SQLite本地数据库和R2手动战绩结算已完成并通过Android 36模拟器验收。当前正在开发R3：每局免费幸运转盘与真心话50题二次转盘。
 
-完整规则与恢复清单：
-- docs/OFFLINE_FEATURE_RECOVERY_PLAN.md
-- docs/CURRENT_CHECKPOINT.md
-- docs/PROJECT_ROADMAP.md
-- docs/PHASE_R1_LOCAL_DATABASE.md
-- docs/PHASE_R2_MATCH_SETTLEMENT.md
+当前已安装的1.0.0仍只是最小离线原型，不是完整玩法版。R2 Debug APK可从GitHub Actions Artifact下载，但不作为正式发布包。
 
 ## 完整玩法范围
 
@@ -29,7 +24,7 @@
 
 Android原生Kotlin + Jetpack Compose + SQLite，JDK 17、Gradle 8.9。业务数据完全保存在本机，不申请INTERNET权限。
 
-GitHub Actions已收敛为一个完整流水线：Kotlin测试、Gradle编译APK、包名/网络权限/签名检查、Android 36模拟器安装和业务回归，最后上传APK Artifact。源码审计和代码修复由开发过程直接完成，不要求用户查看工作流或手动编译。
+GitHub Actions只保留一个完整流水线：Kotlin测试、Gradle编译APK、包名/网络权限/签名检查、Android 36模拟器安装和业务回归，最后上传APK Artifact。新提交会取消旧的排队构建，只验证最新代码。源码审计和代码修复由开发过程直接完成，不要求用户查看工作流或手动编译。
 
 ## 明确删除
 
