@@ -93,3 +93,10 @@ Run 49444427585已完成但失败于“Fee page did not open in landscape”断�
 - 修改 `WheelMotion.kt`，提交 `9f90bf3ce2fb1ac7ab47f82a7fc618f8318b7c3b`：将转盘扇区、文字、中心圆盘放在独立Canvas graphicsLayer内，只更新rotationZ图层变换；固定指针独立绘制，不随转盘旋转。目标是避免每个动画帧重新绘制全部扇区与文字；服务端结果、角度、奖项索引和概率均未改变。
 - 新触发CI：Kotlin compile Run `49454357835`、Android development build/后端合同检查 Run `49454357807`、当前commit独立.review APK模拟器回归 Run `49454357798`。等待编译、签名和模拟器截图结果；在结果通过前不标记优化验收完成。
 - 此项不构成60fps结论；CI SwiftShader性能指标仅诊断，最终仍需vivo PD2551/Android16真机帧率与视觉验收。
+
+
+### 转盘绘制层优化CI进展（2026-12-15）
+- 提交 `9f90bf3ce2fb1ac7ab47f82a7fc618f8318b7c3b`的Kotlin compile-only Run `49454357835`：成功。
+- 同提交Android development build Run `49454357807`：后端合同检查成功、Debug APK构建成功（BUILD SUCCESSFUL in 51s）、v2签名验证通过，Artifact `16840051185`已生成。
+- 同提交独立.review APK模拟器Run `49454357798`：APK构建、.review包名及v2签名均通过；Android 35 Pixel 6模拟器交互步骤仍在运行，尚未得到最终截图/回归结论。
+- 因此目前只确认源码编译、APK构建和签名通过；转盘图层变换的模拟器可视验证仍待完成，不能宣称转盘性能已提升或达到60fps。
