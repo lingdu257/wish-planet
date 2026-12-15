@@ -69,8 +69,27 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
         c.execute('INSERT INTO budget_ledger VALUES(?,?,?,?,?,?,?)',(uuid4().hex,d,w,kind,opening,'opening-balance',now().isoformat()))
     c.commit(); c.close()
     hashes={r:digest(t) for r,t in [('admin',admin_token),('player',player_token)]}
+    def audit_safe(value):
+        blocked={'authorization','token','access_token','refresh_token','secret','password','device','device_hash','device_token','payment_ref','phone','question','detail'}
+        if isinstance(value,dict):
+            return {str(k)[:64]:audit_safe(v) for k,v in value.items()
+                    if str(k).lower() not in blocked and not any(word in str(k).lower() for word in ('password','token','secret','credential'))}
+        if isinstance(value,(list,tuple)):
+            return [audit_safe(v) for v in value[:20]]
+        if isinstance(value,str): return value[:160]
+        if value is None or type(value) in (int,float,bool): return value
+        return str(value)[:160]
     def audit(c,action,target,request,result):
-        c.execute('INSERT INTO admin_audit VALUES(?,?,?,?,?,?)',(uuid4().hex,str(action)[:64],str(target)[:128],json.dumps(request,ensure_ascii=False),json.dumps(result,ensure_ascii=False),now().isoformat()))
+        action=str(action)[:64]
+        target=str(target)[:128]
+        if action=='account_activate' and len(target)>=7:
+            target=target[:3]+'****'+target[-4:]
+        safe_request=audit_safe(request)
+        if action=='truth_preset':
+            safe_request={'question_configured':request.get('question') is not None}
+        c.execute('INSERT INTO admin_audit VALUES(?,?,?,?,?,?)',
+                  (uuid4().hex,action,target,json.dumps(safe_request,ensure_ascii=False),
+                   json.dumps(audit_safe(result),ensure_ascii=False),now().isoformat()))
     auth=sessions.register(app,tx,fail,now,hashes,allow_legacy,audit)
     def permit(role,expected):
         if role!=expected: fail(403,'role not permitted')
