@@ -249,7 +249,7 @@ def main():
     capture_gfxinfo("keyboard-interaction")
     ime_after_back = shell("dumpsys", "input_method")
     ime_still_visible = bool(
-        re.search(r"(mInputShown|mShowRequested)\\s*=\\s*true", ime_after_back, re.IGNORECASE)
+        re.search(r"(mInputShown|mShowRequested)\s*=\s*true", ime_after_back, re.IGNORECASE)
         or re.search(r"mImeWindowVis=.*SHOW_IME", ime_after_back, re.IGNORECASE)
     )
     screenshot("09-keyboard-dismissed-before-scroll")
