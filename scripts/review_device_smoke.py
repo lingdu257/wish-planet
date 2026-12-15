@@ -289,7 +289,7 @@ def main():
     screenshot("06-wheel-button-before")
     recorder = subprocess.Popen(
         [
-            "adb", "shell", "screenrecord", "--time-limit", "4",
+            "adb", "shell", "screenrecord", "--time-limit", "6",
             "--size", "720x1600", "/sdcard/wheel-animation.mp4"
         ],
         stdout=subprocess.DEVNULL,
@@ -300,13 +300,14 @@ def main():
         raise AssertionError("Android screenrecord failed to start")
     tap_bounds(preview_bounds)
     try:
-        recorder.wait(timeout=10)
+        recorder.wait(timeout=12)
     except subprocess.TimeoutExpired:
         recorder.terminate()
         raise AssertionError("Wheel animation screenrecord timed out")
+    assert recorder.returncode == 0, "Android screenrecord exited unsuccessfully"
     adb("pull", "/sdcard/wheel-animation.mp4", str(OUT / "wheel-animation.mp4"))
     dialog_root = dump()
-    dialog_root.write(OUT / "06-wheel-dialog-open.xml", encoding="unicode")
+    ET.ElementTree(dialog_root).write(OUT / "06-wheel-dialog-open.xml", encoding="unicode")
     if not any(
         "幸运转盘" in n.get("text", "") or "幸运转盘" in n.get("content-desc", "")
         for n in dialog_root.iter("node")
