@@ -124,4 +124,4 @@
 
 
 ### 阶段07当前进度（92%）
-详见 PHASE_07_UI_QA.md。已完成页面spring位移过渡、稳定LazyColumn keys、IME避让、战绩扩展区尺寸动画、Wheel Paint复用、最多6路并发快照加载、明确HTTP拒绝状态处理及纪念册惰性列表。Kotlin compile-only BUILD SUCCESSFUL in 21s（Run 49437956073）；后端回归156 passed（Run 49437227726）；内部审核APK已生成并通过v2签名校验（Run 49438365663，Artifact 16833300283）。尚未完成真实手机帧率、滚动、键盘、横竖屏、字体放大和后台恢复验收，因此阶段07暂计92%，项目累计88.72%。
+详见 PHASE_07_UI_QA.md。已完成页面spring位移过渡、稳定LazyColumn keys、IME避让、战绩扩展区尺寸动画、Wheel Paint复用、最多6路并发快照加载、明确HTTP拒绝状态处理及纪念册惰性列表。Kotlin compile-only BUILD SUCCESSFUL in 21s（Run 49437956073）；后端回归156 passed（Run 49437227726）；隔离离线只读预览APK已生成并通过v2签名校验（Run 49439896109，Artifact 16832523646）；首版连接API的Artifact 16833300283已作废。尚未完成真实手机帧率、滚动、键盘、横竖屏、字体放大和后台恢复验收，因此阶段07暂计92%，项目累计88.72%。
