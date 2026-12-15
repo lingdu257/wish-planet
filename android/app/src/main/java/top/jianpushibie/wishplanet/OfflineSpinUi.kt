@@ -29,6 +29,7 @@ internal fun SpinPage(
     onClaim: (String) -> Unit,
     onChooseQuestion: (String) -> Unit,
     onFinishTruth: (String) -> Unit,
+    onSkipTruth: (String) -> Unit,
     onSetDesignatedQuestion: (Int?) -> Unit,
     onReleaseDeferred: () -> Unit
 ) {
@@ -119,7 +120,8 @@ internal fun SpinPage(
                     record = spin,
                     onClaim = { onClaim(spin.matchId) },
                     onChooseQuestion = { onChooseQuestion(spin.matchId) },
-                    onFinishTruth = { onFinishTruth(spin.matchId) }
+                    onFinishTruth = { onFinishTruth(spin.matchId) },
+                    onSkipTruth = { onSkipTruth(spin.matchId) }
                 )
             }
         }
@@ -199,7 +201,8 @@ private fun SpinRecordCard(
     record: SpinRecord,
     onClaim: () -> Unit,
     onChooseQuestion: () -> Unit,
-    onFinishTruth: () -> Unit
+    onFinishTruth: () -> Unit,
+    onSkipTruth: () -> Unit
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = SpinCard), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -238,12 +241,9 @@ private fun SpinRecordCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     if (record.questionIndex == null) {
-                        Text("第二轮转盘将从原有50道题中选出一道。", color = SpinMuted, style = MaterialTheme.typography.bodySmall)
-                        Button(
-                            enabled = record.state == SpinStates.REVEALED,
-                            onClick = onChooseQuestion,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("开启第二轮题目转盘") }
+                        if (record.state == SpinStates.REVEALED) {
+                            Text("第二轮转盘将从原有50道题中选出一道。", color = SpinMuted, style = MaterialTheme.typography.bodySmall)
+                        }
                     } else {
                         Text(
                             OfflineSpinEngine.themeNames[OfflineSpinEngine.themeIndex(record.questionIndex)],
@@ -256,13 +256,25 @@ private fun SpinRecordCard(
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.titleMedium
                         )
-                        if (record.state == SpinStates.REVEALED) {
-                            OutlinedButton(onClick = onFinishTruth, modifier = Modifier.fillMaxWidth()) {
+                    }
+                    if (record.state == SpinStates.REVEALED) {
+                        OutlinedButton(onClick = onChooseQuestion, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (record.questionIndex == null) "开启第二轮题目转盘" else "重新抽一道")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onFinishTruth, modifier = Modifier.weight(1f)) {
                                 Text("结束本次互动")
                             }
-                        } else {
-                            Text("本次互动已结束", color = SpinMuted, style = MaterialTheme.typography.labelMedium)
+                            OutlinedButton(onClick = onSkipTruth, modifier = Modifier.weight(1f)) {
+                                Text("免费跳过")
+                            }
                         }
+                    } else {
+                        Text(
+                            if (record.skipped) "本次真心话已免费跳过，不扣积分。" else "本次互动已结束",
+                            color = SpinMuted,
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
                 }
             }

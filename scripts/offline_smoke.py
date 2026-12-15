@@ -185,7 +185,26 @@ def main():
         "Selected truth question was not displayed",
     )
     swipe_up()
-    tap_text("结束本次互动")
+    tap_text("重新抽一道")
+    reroll_result = wait_for(
+        lambda value: any(item.startswith("抽中：") for item in value)
+            and "真心话第二轮转盘" in value,
+        "Truth question reroll did not finish",
+    )
+    rerolled_question = next(item[len("抽中："):].strip() for item in texts(reroll_result)
+                              if item.startswith("抽中："))
+    assert rerolled_question != selected_question, "Truth question reroll repeated the same question"
+    tap_text("完成")
+    wait_for(
+        lambda value: rerolled_question in value,
+        "Rerolled truth question was not displayed",
+    )
+    swipe_up()
+    tap_text("免费跳过")
+    wait_for(
+        lambda value: "本次真心话已免费跳过" in value,
+        "Free truth skip was not recorded",
+    )
 
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
@@ -197,7 +216,8 @@ def main():
     swipe_up()
     persisted_spin = wait_for(
         lambda value: "待处理与最近结果" in value and
-            any("幸运奖励积分" in item or "真心话 · " in item for item in value),
+            any("幸运奖励积分" in item or "真心话 · " in item for item in value) and
+            "本次真心话已免费跳过" in value,
         "Free-spin result did not survive app restart",
     )
 
@@ -224,7 +244,7 @@ def main():
     )
     assert any("无联网权限" in value for value in texts(settings)), "Offline status is not shown"
 
-    print("PASS: offline APK launched; ordinary wheel spun; five-match group exercised; truth result, assigned asker, second question wheel and backup controls verified.")
+    print("PASS: offline APK launched; ordinary wheel spun; five-match group exercised; truth result, assigned asker, second wheel, question reroll, free skip and backup controls verified.")
     print("PASS: ordinary points before=" + str(before) + ", after spin=" + str(after) + ", after restart=" + str(persisted) + ", battle points after match=" + str(battle_points))
     print("PASS: free-spin result survived restart: " + selected_spin)
 

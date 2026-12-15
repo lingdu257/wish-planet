@@ -176,10 +176,13 @@ internal class OfflineStore(
         val selected = transaction { db ->
             val current = readSpin(db, matchId) ?: throw IllegalArgumentException("找不到本局真心话")
             require(current.kind == SpinKinds.TRUTH) { "本局不是真心话结果" }
-            if (current.questionIndex != null) return@transaction current
             require(current.state == SpinStates.REVEALED) { "请先开启本局免费抽奖" }
             val round = readSpinRoundState(db)
-            val designated = current.designatedQuestion ?: round.designatedQuestion
+            val designated = if (current.questionIndex == null) {
+                current.designatedQuestion ?: round.designatedQuestion
+            } else {
+                round.designatedQuestion
+            }
             val selection = OfflineSpinEngine.chooseQuestion(
                 lastQuestion = round.lastQuestion,
                 designatedQuestion = designated,
@@ -190,7 +193,8 @@ internal class OfflineStore(
                 current.copy(
                     designatedQuestion = if (selection.mode == "designated") designated else null,
                     questionIndex = selection.index,
-                    questionMode = selection.mode
+                    questionMode = selection.mode,
+                    skipped = false
                 )
             )
             writeSpinRoundState(
@@ -215,6 +219,18 @@ internal class OfflineStore(
                 "请先完成第二轮题目转盘"
             }
             updateSpin(db, current.copy(state = SpinStates.COMPLETED))
+        }
+        return load()
+    }
+
+    @Synchronized
+    fun skipTruth(matchId: String): OfflineState {
+        transaction { db ->
+            val current = readSpin(db, matchId) ?: throw IllegalArgumentException("找不到本局真心话")
+            require(current.kind == SpinKinds.TRUTH) { "本局不是真心话结果" }
+            if (current.state == SpinStates.COMPLETED && current.skipped) return@transaction
+            require(current.state == SpinStates.REVEALED) { "请先开启本局免费抽奖" }
+            updateSpin(db, current.copy(state = SpinStates.COMPLETED, skipped = true))
         }
         return load()
     }
@@ -305,10 +321,21 @@ internal class OfflineStore(
             1 -> legacySnapshotFromJson(root.getJSONObject("state"))
             2 -> snapshotFromJson(root.getJSONObject("state"))
             3 -> snapshotFromJson(root.getJSONObject("state"))
-            DATA_VERSION -> {
+            4 -> {
                 val data = root.getJSONObject("state")
                 require(data.has("spin_round_state") && data.has("spins")) {
                     "V4备份缺少免费抽奖数据"
+                }
+                snapshotFromJson(data)
+            }
+            DATA_VERSION -> {
+                val data = root.getJSONObject("state")
+                require(data.has("spin_round_state") && data.has("spins")) {
+                    "V5备份缺少免费抽奖数据"
+                }
+                val rows = data.getJSONArray("spins")
+                require((0 until rows.length()).all { rows.getJSONObject(it).has("skipped") }) {
+                    "V5备份缺少真心话跳过状态"
                 }
                 snapshotFromJson(data)
             }
@@ -619,6 +646,7 @@ internal class OfflineStore(
             put("asker_group_id", row.askerGroupId)
             put("asker_group_position", row.askerGroupPosition)
             put("state", row.state)
+            put("skipped", if (row.skipped) 1 else 0)
             if (row.designatedQuestion == null) putNull("designated_question") else put("designated_question", row.designatedQuestion)
             if (row.questionIndex == null) putNull("question_index") else put("question_index", row.questionIndex)
             put("question_mode", row.questionMode)
@@ -634,7 +662,7 @@ internal class OfflineStore(
                 "match_id", "created_at", "kind", "points", "credited", "asker",
                 "truth_group_id", "truth_group_position", "truth_group_total",
                 "asker_group_id", "asker_group_position", "state",
-                "designated_question", "question_index", "question_mode"
+                "designated_question", "question_index", "question_mode", "skipped"
             ),
             null, null, null, null, "seq ASC"
         ).use { cursor ->
@@ -650,7 +678,7 @@ internal class OfflineStore(
                 "match_id", "created_at", "kind", "points", "credited", "asker",
                 "truth_group_id", "truth_group_position", "truth_group_total",
                 "asker_group_id", "asker_group_position", "state",
-                "designated_question", "question_index", "question_mode"
+                "designated_question", "question_index", "question_mode", "skipped"
             ),
             "match_id=?", arrayOf(matchId), null, null, null
         ).use { cursor ->
@@ -662,6 +690,7 @@ internal class OfflineStore(
         val values = ContentValues().apply {
             put("credited", row.credited)
             put("state", row.state)
+            put("skipped", if (row.skipped) 1 else 0)
             if (row.designatedQuestion == null) putNull("designated_question") else put("designated_question", row.designatedQuestion)
             if (row.questionIndex == null) putNull("question_index") else put("question_index", row.questionIndex)
             put("question_mode", row.questionMode)
@@ -758,7 +787,8 @@ internal class OfflineStore(
         state = getString(getColumnIndexOrThrow("state")),
         designatedQuestion = if (isNull(getColumnIndexOrThrow("designated_question"))) null else getInt(getColumnIndexOrThrow("designated_question")),
         questionIndex = if (isNull(getColumnIndexOrThrow("question_index"))) null else getInt(getColumnIndexOrThrow("question_index")),
-        questionMode = if (isNull(getColumnIndexOrThrow("question_mode"))) null else getString(getColumnIndexOrThrow("question_mode"))
+        questionMode = if (isNull(getColumnIndexOrThrow("question_mode"))) null else getString(getColumnIndexOrThrow("question_mode")),
+        skipped = getInt(getColumnIndexOrThrow("skipped")) == 1
     )
 
     private fun walletBalance(db: SQLiteDatabase, accountKey: String): Int {
@@ -1135,7 +1165,8 @@ internal class OfflineStore(
                 state = row.getString("state"),
                 designatedQuestion = if (row.isNull("designated_question")) null else row.getInt("designated_question"),
                 questionIndex = if (row.isNull("question_index")) null else row.getInt("question_index"),
-                questionMode = if (row.isNull("question_mode")) null else row.getString("question_mode")
+                questionMode = if (row.isNull("question_mode")) null else row.getString("question_mode"),
+                skipped = row.optBoolean("skipped", false)
             )
         }
     }
@@ -1273,6 +1304,7 @@ internal class OfflineStore(
                     .put("designated_question", row.designatedQuestion)
                     .put("question_index", row.questionIndex)
                     .put("question_mode", row.questionMode)
+                    .put("skipped", row.skipped)
             )
         }
         return JSONObject()
@@ -1404,8 +1436,12 @@ internal class OfflineStore(
                 require(!spin.askerGroupId.isNullOrBlank()) { "提问方向分组编号不能为空" }
                 require(spin.askerGroupPosition in 1..OfflineSpinEngine.ASKER_GROUP_SIZE) { "提问方向位置无效" }
                 require(spin.state != SpinStates.PENDING || spin.questionIndex == null) { "尚未开启的真心话不能已有题目" }
-                require(spin.state != SpinStates.COMPLETED || spin.questionIndex != null) { "完成的真心话必须有题目" }
+                require(spin.state != SpinStates.COMPLETED || spin.questionIndex != null || spin.skipped) {
+                    "完成的真心话必须有题目，除非本次免费跳过"
+                }
+                require(!spin.skipped || spin.state == SpinStates.COMPLETED) { "免费跳过状态必须已经结束" }
             } else {
+                require(!spin.skipped) { "积分奖励不能标记为真心话跳过" }
                 require(spin.points in 1..10) { "奖励积分结果必须在1到10分之间" }
                 require(spin.asker == null && spin.askerGroupId == null && spin.askerGroupPosition == 0) {
                     "积分结果不能分配提问方向"
@@ -1762,22 +1798,40 @@ internal class OfflineStore(
             if (oldVersion < 1) throw SQLiteException("不支持的本地数据库版本")
             if (oldVersion < 2) createMatchTable(db)
             if (oldVersion < 3) createSpinTables(db)
+            if (oldVersion < 4 && tableExists(db, "match_spins") && !columnExists(db, "match_spins", "skipped")) {
+                db.execSQL("ALTER TABLE match_spins ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0 CHECK(skipped IN (0,1))")
+            }
         }
     }
 
     private companion object {
         const val DATABASE_NAME = "wish_planet_offline.db"
-        const val DATABASE_VERSION = 3
+        const val DATABASE_VERSION = 4
         const val PREFERENCES_NAME = "wish_planet_offline_v1"
         const val LEGACY_STATE_KEY = "state_v1"
         const val CORRUPT_KEY = "corrupt_state_backup"
         const val META_LEGACY_MIGRATION = "legacy_shared_preferences_migrated"
         const val BACKUP_FORMAT = "wish-planet-offline"
-        const val DATA_VERSION = 4
+        const val DATA_VERSION = 5
         const val MAX_WHEELS = 20
         const val MAX_MANUAL_CHANGE = 1_000_000
         const val MAX_BACKUP_CHARS = 20_000_000
     }
+}
+
+private fun tableExists(db: SQLiteDatabase, table: String): Boolean =
+    db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table)).use {
+        it.moveToFirst()
+    }
+
+private fun columnExists(db: SQLiteDatabase, table: String, column: String): Boolean {
+    db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+        val nameIndex = cursor.getColumnIndexOrThrow("name")
+        while (cursor.moveToNext()) {
+            if (cursor.getString(nameIndex) == column) return true
+        }
+    }
+    return false
 }
 
 private fun createSpinTables(db: SQLiteDatabase) {
@@ -1812,6 +1866,7 @@ private fun createSpinTables(db: SQLiteDatabase) {
             "designated_question INTEGER CHECK(designated_question BETWEEN 0 AND 49)," +
             "question_index INTEGER CHECK(question_index BETWEEN 0 AND 49)," +
             "question_mode TEXT CHECK(question_mode IS NULL OR question_mode IN ('random','designated'))," +
+            "skipped INTEGER NOT NULL DEFAULT 0 CHECK(skipped IN (0,1))," +
             "FOREIGN KEY(match_id) REFERENCES match_records(match_id) ON DELETE CASCADE)"
     )
     db.execSQL("CREATE INDEX IF NOT EXISTS match_spins_state_idx ON match_spins(state,seq)")

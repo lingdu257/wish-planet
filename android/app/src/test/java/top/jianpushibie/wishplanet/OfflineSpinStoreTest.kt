@@ -114,7 +114,7 @@ class OfflineSpinStoreTest {
     }
 
     @Test
-    fun truthQuestionAndDesignatedChoiceSurviveRestartAndV4BackupRoundTrip() {
+    fun truthQuestionAndDesignatedChoiceSurviveRestartAndV5BackupRoundTrip() {
         val source = newStore(seed = 99)
         repeat(10) { index ->
             source.settleMatch(match("r3-backup-match-${index.toString().padStart(3, '0')}"), clock + index * 1000L)
@@ -128,7 +128,7 @@ class OfflineSpinStoreTest {
         assertEquals(49, source.load().spinRoundState.lastQuestion)
         source.finishTruth(truth.matchId)
         val backup = source.exportBackup()
-        assertEquals(4, JSONObject(backup).getInt("version"))
+        assertEquals(5, JSONObject(backup).getInt("version"))
         source.close()
 
         val restored = newStore(TARGET_DATABASE)
@@ -253,6 +253,95 @@ class OfflineSpinStoreTest {
         assertEquals(before.rewardPoints, target.load().rewardPoints)
         assertEquals(before.battlePoints, target.load().battlePoints)
         assertTrue(target.load().matches.isEmpty())
+    }
+
+    @Test
+    fun truthQuestionCanBeRerolledWithoutRepeatingThePreviousQuestion() {
+        val store = newStore(seed = 99)
+        repeat(5) { index ->
+            store.settleMatch(match("r3-reroll-match-$index"), clock + index * 1000L)
+        }
+        val truth = store.load().spins.first { it.kind == SpinKinds.TRUTH }
+        store.claimSpin(truth.matchId)
+        store.setDesignatedQuestion(49)
+
+        val first = store.chooseTruthQuestion(truth.matchId).second
+        assertEquals(49, first.questionIndex)
+        assertEquals("designated", first.questionMode)
+
+        val second = store.chooseTruthQuestion(truth.matchId).second
+        assertTrue(second.questionIndex in OfflineSpinEngine.questions.indices)
+        assertTrue(second.questionIndex != first.questionIndex)
+        assertEquals("random", second.questionMode)
+        assertEquals(second.questionIndex, store.load().spinRoundState.lastQuestion)
+    }
+
+    @Test
+    fun truthCanBeSkippedForFreeBeforeChoosingAQuestionAndSkipSurvivesBackup() {
+        val source = newStore(seed = 77)
+        repeat(5) { index ->
+            source.settleMatch(match("r3-skip-match-$index"), clock + index * 1000L)
+        }
+        val truth = source.load().spins.first { it.kind == SpinKinds.TRUTH }
+        val pointsBefore = source.load().rewardPoints
+        source.claimSpin(truth.matchId)
+        val skippedState = source.skipTruth(truth.matchId)
+        val skipped = skippedState.spins.first { it.matchId == truth.matchId }
+
+        assertEquals(SpinStates.COMPLETED, skipped.state)
+        assertTrue(skipped.skipped)
+        assertEquals(null, skipped.questionIndex)
+        assertEquals(pointsBefore, skippedState.rewardPoints)
+        assertEquals(0, skippedState.history.count { it.kind == "spin_reward" })
+
+        val backup = source.exportBackup()
+        source.close()
+        val restored = newStore(TARGET_DATABASE).importBackup(backup)
+        val restoredSpin = restored.spins.first { it.matchId == truth.matchId }
+        assertTrue(restoredSpin.skipped)
+        assertEquals(SpinStates.COMPLETED, restoredSpin.state)
+        assertEquals(null, restoredSpin.questionIndex)
+    }
+
+    @Test
+    fun versionFourSpinBackupImportsWithDefaultNotSkippedState() {
+        val source = newStore(seed = 55)
+        repeat(5) { index ->
+            source.settleMatch(match("r3-v4-backup-match-$index"), clock + index * 1000L)
+        }
+        val truth = source.load().spins.first { it.kind == SpinKinds.TRUTH }
+        source.claimSpin(truth.matchId)
+        source.chooseTruthQuestion(truth.matchId)
+        val legacy = JSONObject(source.exportBackup()).put("version", 4)
+        val rows = legacy.getJSONObject("state").getJSONArray("spins")
+        for (index in 0 until rows.length()) rows.getJSONObject(index).remove("skipped")
+
+        val restored = newStore(TARGET_DATABASE).importBackup(legacy.toString())
+        assertEquals(5, restored.spins.size)
+        assertTrue(restored.spins.all { !it.skipped })
+        assertEquals(SpinStates.REVEALED, restored.spins.first { it.matchId == truth.matchId }.state)
+    }
+
+    @Test
+    fun schemaUpgradeFromV3AddsSkipFlagWithoutLosingExistingSpins() {
+        val original = newStore(seed = 22)
+        repeat(5) { index ->
+            original.settleMatch(match("r3-v3-upgrade-match-$index"), clock + index * 1000L)
+        }
+        original.close()
+
+        val db = context.openOrCreateDatabase(TEST_DATABASE, Context.MODE_PRIVATE, null)
+        db.execSQL("ALTER TABLE match_spins DROP COLUMN skipped")
+        db.version = 3
+        db.close()
+
+        val upgraded = newStore(seed = 23)
+        assertEquals(5, upgraded.load().spins.size)
+        assertTrue(upgraded.load().spins.all { !it.skipped })
+        val truth = upgraded.load().spins.first { it.kind == SpinKinds.TRUTH }
+        upgraded.claimSpin(truth.matchId)
+        val skipped = upgraded.skipTruth(truth.matchId).spins.first { it.matchId == truth.matchId }
+        assertTrue(skipped.skipped)
     }
 
     private companion object {

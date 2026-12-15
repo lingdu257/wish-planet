@@ -196,13 +196,13 @@ class OfflineMatchStoreTest {
     }
 
     @Test
-    fun versionFourBackupRoundTripPreservesMatchesAndStreak() {
+    fun versionFiveBackupRoundTripPreservesMatchesAndStreak() {
         val source = newStore()
         val base = Instant.parse("2026-12-14T04:00:00Z").toEpochMilli()
         source.settleMatch(highMatch("backup-match-0001"), base)
         source.settleMatch(highMatch("backup-match-0002"), base + 60_000)
         val backup = source.exportBackup()
-        assertEquals(4, JSONObject(backup).getInt("version"))
+        assertEquals(5, JSONObject(backup).getInt("version"))
         source.close()
 
         val restored = newStore(TARGET_DATABASE).importBackup(backup)

@@ -46,7 +46,8 @@ internal data class SpinRecord(
     val state: String,
     val designatedQuestion: Int?,
     val questionIndex: Int?,
-    val questionMode: String?
+    val questionMode: String?,
+    val skipped: Boolean = false
 ) {
     val remainingPoints: Int
         get() = (points - credited).coerceAtLeast(0)

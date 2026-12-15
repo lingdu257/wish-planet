@@ -549,7 +549,7 @@ private fun SettingsPage(onExport: () -> Unit, onImport: () -> Unit) {
                 }
             }
         }
-        Text("离线版 · SQLite 数据库 · 备份格式 v4", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Text("离线版 · SQLite 数据库 · 备份格式 v5", color = Muted, style = MaterialTheme.typography.labelSmall)
     }
 }
 
