@@ -19,7 +19,9 @@ def test_admin_operations_are_audited_once_and_private(tmp_path):
     result=post(c,'/admin/wheel/preset','admin','audit-preset',body)
     assert result.status_code==200
     assert post(c,'/admin/wheel/preset','admin','audit-preset',body).json()==result.json()
-    rows=c.get('/admin/audit',headers=h('admin')).json()['events']
+    audit_response=c.get('/admin/audit',headers=h('admin'))
+    assert audit_response.headers['cache-control']=='no-store'
+    rows=audit_response.json()['events']
     assert len(rows)==1
     assert rows[0]['action']=='wheel_preset'
     assert rows[0]['target']=='gift'
@@ -43,3 +45,4 @@ def test_account_activation_is_audited_and_phone_is_admin_only(tmp_path):
     assert row['request']['phone']=='+8613800138000'
     assert c.get('/admin/audit',headers=h()).status_code==403
     assert c.get('/admin/accounts',headers=h()).status_code==403
+    assert c.get('/admin/accounts',headers=h('admin')).headers['cache-control']=='no-store'
