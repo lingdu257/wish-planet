@@ -5,6 +5,9 @@ on:
     branches: [main, work/phase-07-ui-qa-20261215-r2]
     paths:
       - '.github/workflows/android-dev.yml'
+      - 'android/**'
+      - 'backend/**'
+      - 'tests/**'
 permissions:
   contents: read
 concurrency:
