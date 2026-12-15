@@ -287,9 +287,24 @@ def main():
     shell("dumpsys", "gfxinfo", PACKAGE, "reset")
     preview_bounds = wait_bounds_contains("本地转盘动画预览", timeout=8)
     screenshot("06-wheel-button-before")
+    recorder = subprocess.Popen(
+        [
+            "adb", "shell", "screenrecord", "--time-limit", "4",
+            "--size", "720x1600", "/sdcard/wheel-animation.mp4"
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL
+    )
+    time.sleep(0.35)
+    if recorder.poll() is not None:
+        raise AssertionError("Android screenrecord failed to start")
     tap_bounds(preview_bounds)
-    time.sleep(0.25)
-    screenshot("06-wheel-animation-start")
+    try:
+        recorder.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        recorder.terminate()
+        raise AssertionError("Wheel animation screenrecord timed out")
+    adb("pull", "/sdcard/wheel-animation.mp4", str(OUT / "wheel-animation.mp4"))
     dialog_root = dump()
     dialog_root.write(OUT / "06-wheel-dialog-open.xml", encoding="unicode")
     if not any(
@@ -307,7 +322,6 @@ def main():
             "Wheel result dialog did not open; visible texts: "
             + " | ".join(texts[:80])
         )
-    time.sleep(2.4)
     assert wait_visible_contains("本地转盘预览完成", timeout=4), "Wheel animation did not complete"
     capture_gfxinfo("wheel-animation")
     screenshot("06b-wheel-animation-complete")
@@ -394,7 +408,7 @@ def main():
     )
     print(
         "PASS: offline launch, role switch, shop navigation, scrolling, resume, "
-        "landscape, fee-field keyboard open/type/dismiss, and font scale. "
+        "landscape, wheel animation and choice wheel, fee-field keyboard open/type/dismiss, and font scale. "
         "Emulator gfxinfo is diagnostic only; physical-device FPS and visual "
         "acceptance remain separate."
     )
