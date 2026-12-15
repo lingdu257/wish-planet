@@ -42,6 +42,8 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
     CREATE TABLE IF NOT EXISTS budget_ledger(id TEXT PRIMARY KEY, day TEXT NOT NULL, week TEXT NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, ref TEXT NOT NULL, created TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS operations(role TEXT,key TEXT,fingerprint TEXT,response TEXT,PRIMARY KEY(role,key));
     CREATE TABLE IF NOT EXISTS admin_audit(id TEXT PRIMARY KEY,action TEXT NOT NULL,target TEXT NOT NULL,request TEXT NOT NULL,result TEXT NOT NULL,created TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS admin_audit_immutable_update BEFORE UPDATE ON admin_audit BEGIN SELECT RAISE(ABORT,'admin audit is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS admin_audit_immutable_delete BEFORE DELETE ON admin_audit BEGIN SELECT RAISE(ABORT,'admin audit is append-only'); END;
     CREATE TABLE IF NOT EXISTS ledger(id TEXT PRIMARY KEY,day TEXT,week TEXT,kind TEXT,battle INTEGER,promo INTEGER,heart INTEGER,rule TEXT,ref TEXT);
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, day TEXT, week TEXT,earned INTEGER NOT NULL,detail TEXT);
     CREATE TABLE IF NOT EXISTS draws(id TEXT PRIMARY KEY,day TEXT,week TEXT,kind TEXT,prize TEXT,selection TEXT,state TEXT,rule TEXT);
@@ -115,16 +117,16 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
         if not 1<=limit<=100 or (before is not None and before<1): fail(422,'invalid audit cursor')
         with tx() as c:
             if before is None:
-                rows=c.execute('SELECT * FROM admin_audit ORDER BY rowid DESC LIMIT ?',(limit,)).fetchall()
+                rows=c.execute('SELECT rowid AS cursor,* FROM admin_audit ORDER BY rowid DESC LIMIT ?',(limit,)).fetchall()
             else:
-                rows=c.execute('SELECT * FROM admin_audit WHERE rowid<? ORDER BY rowid DESC LIMIT ?',(before,limit)).fetchall()
+                rows=c.execute('SELECT rowid AS cursor,* FROM admin_audit WHERE rowid<? ORDER BY rowid DESC LIMIT ?',(before,limit)).fetchall()
             out=[]
             for row in rows:
                 item=dict(row)
                 item['request']=json.loads(item['request'])
                 item['result']=json.loads(item['result'])
                 out.append(item)
-            return {'events':out,'next_cursor':out[-1]['id'] if len(out)==limit else None}
+            return {'events':out,'next_cursor':out[-1]['cursor'] if len(out)==limit else None}
     def reserve(c,amount,kind,ref):
         if amount<0: fail(500,'invalid negative budget reservation')
         if wallet(c)['budget']<amount: fail(409,'reward funding insufficient; draw or exchange paused')
