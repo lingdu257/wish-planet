@@ -210,3 +210,13 @@
 - Run失败于键盘收起后立即要求“创建账单”按钮可见。FeeIntro整个Panel是LazyColumn中的一个item，按钮在金额输入字段之后；脚本此前停在字段可见处，未滚动到Panel尾部，也未在Back后截图或确认IME隐藏。因此当前不能把它归为应用Bug。
 - 提交 `58ec45211444dcef27039a24cde85e556edb1693`新增按Back后的截图、IME隐藏断言、1234保留断言，并在必要时继续向上滑动真实LazyColumn至“创建账单”按钮；最多3次，每次保存证据。
 - 正则额外转义修复提交 `dacff803e5290c9d3f888dac4d704c1dbdab81a4`。下一轮需确认IME真正收起、值保留及按钮可达；之后再做真机验收。
+
+
+## 2026-12-15｜IME全流程模拟器回归通过（Run 49453196678）
+- 最新成功Run：`49453196678`，提交 `dacff803e5290c9d3f888dac4d704c1dbdab81a4`。步骤全部成功：从该commit构建独立.review离线APK、包名校验、APK v2签名验证、Android 35 Pixel 6模拟器交互、APK和证据Artifact上传。
+- 最终日志输出PASS：offline launch、admin/player role switch、shop navigation、scrolling、HOME resume、landscape、fee-field keyboard open/type/dismiss、font scale。
+- 审核APK Artifact：`16839421724`（ZIP 8.65MB，保留至2027-03-15）；解压后APK SHA-256：`c6741c05fea8cbabd571110b591a7b38626148886c9b2a0dbea3647418e4e163`；包名 `top.jianpushibie.wishplanet.review`，versionName `0.16.0-dev-review`，v2签名通过。证据Artifact：`16839421727`（3.32MB）。
+- Artifact 16839421727已下载复核：08-keyboard-open截图与XML确认IME弹出时金额字段在键盘上方可见；08b-keyboard-typed确认EditText text=1234；09-keyboard-dismissed-before-scroll确认按Back后键盘已收起、1234保留；09b-fee-submit-scroll-1/09-keyboard-dismissed确认继续滚动后“创建账单”可见；10-font-scale确认字体1.3倍后页面可显示。
+- 本轮还验证横屏尺寸2400×1080、UIAutomator rotation=1，横竖屏切换与后台恢复、管理/陪玩切换、商城导航和滚动均通过。模拟器成功不等于用户vivo PD2551真机验收。
+- 分段gfxinfo仍有很高janky比例（role-switch 15/16、shop-navigation 7/8、shop-scroll 54/58、keyboard-interaction 134/146）。CI使用headless SwiftShader软件渲染，且区间包含系统动画/测试操作；只能作为诊断线索，不能认定真机性能，也不能宣称60fps通过。需要真实vivo设备采样与视觉验收。
+- 本轮仅测试脚本修改，无生产业务逻辑变更；无main合并、无部署、无生产数据库修改。阶段07仍92%，项目累计88.72%；阶段08未开始。
