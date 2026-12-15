@@ -859,6 +859,19 @@ private fun WishPlanet() {
                             }
                         }
                         11 -> {
+                            if (reviewPreview) item {
+                                OutlinedButton(
+                                    onClick = {
+                                        wheelResult = WheelOutcome(
+                                            listOf("真心话","积分 +1","积分 +2","积分 +3","积分 +5","积分 +10"),
+                                            3,
+                                            "本地转盘预览完成",
+                                            "仅用于动画与显示验收，不产生积分或任何业务记录。"
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("本地转盘动画预览") }
+                            }
                             item { SettlementSpinHeader(data.spin,data.admin,canAct,::propose,showAdminControls=!data.admin) }
                             val results=data.spin.optJSONArray("history").objects()
                             if(results.isEmpty()) item { Text("暂无结算转盘记录") }
