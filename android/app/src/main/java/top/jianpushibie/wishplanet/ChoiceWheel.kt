@@ -19,6 +19,7 @@ internal fun choiceTitle(kind:String):String=when(kind){
 @Composable
 internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,enabled:Boolean,
                              goTo:(Int)->Unit,propose:(String,JSONObject,String)->Unit,allowAdminPreset:Boolean=true) {
+    val fixedWheelAngle=remember { mutableFloatStateOf(0f) }
     val categories=feed.optJSONArray("categories").choiceRows()
     var kind by remember{mutableStateOf("gift")}
     val category=categories.firstOrNull{it.optString("kind")==kind}
@@ -44,7 +45,7 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
             }
         }
         if(options.isEmpty()) Text("当前没有可选内容")
-        else WheelGraphic(options.map{it.optString("label")},0f,Modifier.fillMaxWidth().heightIn(max=230.dp))
+        else WheelGraphic(options.map{it.optString("label")},fixedWheelAngle,Modifier.fillMaxWidth().heightIn(max=230.dp))
         if(preset!=null) {
             Text("下一次 · 管理员指定",color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
             Text(preset.optString("label"))
