@@ -78,7 +78,9 @@ internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
             }
         }
         Text("随机获得1～10积分或真心话。双方都有提问机会，老板提问机会较多。")
-        WheelGraphic(listOf("真心话","积分","真心话","积分","积分","积分"),fixedWheelAngle,Modifier.fillMaxWidth().heightIn(max=230.dp))
+        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+            WheelGraphic(listOf("真心话","积分","真心话","积分","积分","积分"),fixedWheelAngle,Modifier.size(230.dp))
+        }
         if(!admin) {
             Button(enabled=enabled&&pending>0,onClick={
                 propose("/spin/claim",JSONObject(),"免费开启最早一局结算转盘；不扣积分。")
