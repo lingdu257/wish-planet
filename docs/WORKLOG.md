@@ -291,3 +291,12 @@
 
 ## 2026-12-15｜主分支误写即时回滚记录
 一次阶段文档更新未显式指定分支，误将PHASE_06_ADMIN.md作为新文件提交到默认main（提交84529c356d8d0f124c6337433e6a15840d9fe382）。发现后立即在main删除该文件并提交回滚（8cbf7531d0b50562a30dda7d89996c1424dbd6ff）。对比main回滚后提交与原基线dedc44a3c7eaff9fa603b55c645b2ff8fc73a630，GitHub返回files=[]，即文件树无差异；阶段06功能代码从未合并到main。main历史保留一次新增与一次删除的两条记录。后续所有写操作均显式指定工作分支。
+
+
+## 2026-12-15｜阶段07内部审核APK构建
+为阶段07真机UI验收增加一次性内部review构建，不作为正式发布：
+- Android development build Run 49438365663：后端合约测试通过、Gradle assembleDebug成功、apksigner v2验证成功、artifact上传成功。
+- Artifact名称wish-planet-phase07-internal-review-apk，ID 16833300283，约8.6MB ZIP，2027-03-15到期。
+- APK SHA-256：6e35e0751d1dd89bab091e7700fce33039f2651035b9649a50cf77cd6ffc948c。
+- 使用Debug签名，非正式签名包。应用API仍连接现有服务，真机验收仅浏览、切页、滚动、键盘和动画；不得确认任何会写生产账本的交易、结算或账户关联。
+- 阶段07 92%，项目累计88.72%；剩余真机截图、帧率、横竖屏、字体缩放和后台恢复验收。
