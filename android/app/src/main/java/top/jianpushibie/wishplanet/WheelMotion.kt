@@ -16,13 +16,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.nativeCanvas
-import android.graphics.Paint
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSp
 
 private val wheelColors=listOf(Color(0xFF9571B4),Color(0xFF82AF9A),Color(0xFF84A6C6),Color(0xFFD29AB5),Color(0xFFC9A66B),Color(0xFFAC90CB))
 
@@ -32,7 +33,6 @@ internal data class WheelOutcome(val labels:List<String>,val index:Int,val title
 @Composable
 internal fun WheelGraphic(labels:List<String>,angle:State<Float>,modifier:Modifier=Modifier) {
     val n=labels.size.coerceAtLeast(2)
-    val textPaint=remember(n){Paint(Paint.ANTI_ALIAS_FLAG)}
     val labelCos=remember(n) {
         FloatArray(n) { index ->
             val radians=Math.toRadians((-90f+index*360f/n).toDouble())
@@ -51,39 +51,43 @@ internal fun WheelGraphic(labels:List<String>,angle:State<Float>,modifier:Modifi
             else label.take(if(labels.size<=6) 6 else 3)
         }
     }
-    Box(modifier.aspectRatio(1f)) {
-        // Draw the wheel once into its own graphics layer; animation updates only
-        // the layer transform instead of rebuilding every sector and text label.
-        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = angle.value }) {
-            val radius=size.minDimension*0.44f
-            val c=center
-            val start=-90f-180f/n
-            drawCircle(Color(0xFFE6D8EF),radius+8.dp.toPx(),c)
-            for(i in 0 until n) drawArc(wheelColors[i%wheelColors.size],start+i*360f/n,360f/n-1.2f,true,
-                Offset(c.x-radius,c.y-radius),Size(radius*2,radius*2))
-            drawCircle(Color.White,radius*.20f,c)
-            drawCircle(Color(0xFFC9B3DB),radius*.11f,c)
+    BoxWithConstraints(modifier.aspectRatio(1f)) {
+        val density=LocalDensity.current
+        val diameterPx=with(density){minOf(maxWidth,maxHeight).toPx()}
+        val radiusPx=diameterPx*0.44f
+        val labelDistancePx=radiusPx*0.69f
+        val labelFontSize=with(density){
+            (radiusPx*if(n>16) .085f else .13f).coerceAtLeast(9f).toSp()
         }
-        // Keep labels upright while their positions orbit with the wheel.
-        // Only this lightweight text layer redraws during rotation; the sectors
-        // remain cached in the graphics layer above.
-        Canvas(Modifier.fillMaxSize()) {
-            val radius=size.minDimension*0.44f
-            val c=center
-            val radians=Math.toRadians(angle.value.toDouble())
-            val rotationCos=cos(radians).toFloat()
-            val rotationSin=sin(radians).toFloat()
-            textPaint.color=android.graphics.Color.WHITE
-            textPaint.textAlign=Paint.Align.CENTER
-            textPaint.textSize=(radius * if(n>16) .085f else .13f).coerceAtLeast(9f)
-            textPaint.typeface=android.graphics.Typeface.DEFAULT_BOLD
-            val textOffset=-(textPaint.ascent()+textPaint.descent())/2f
-            for(i in displayLabels.indices) {
-                val baseX=labelCos[i]
-                val baseY=labelSin[i]
-                val x=c.x+radius*.69f*(baseX*rotationCos-baseY*rotationSin)
-                val y=c.y+radius*.69f*(baseX*rotationSin+baseY*rotationCos)+textOffset
-                drawContext.canvas.nativeCanvas.drawText(displayLabels[i],x,y,textPaint)
+        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ=angle.value }) {
+            // The sector surface is rasterized once; the animation changes only layer transforms.
+            Canvas(Modifier.fillMaxSize()) {
+                val radius=size.minDimension*0.44f
+                val c=center
+                val start=-90f-180f/n
+                drawCircle(Color(0xFFE6D8EF),radius+8.dp.toPx(),c)
+                for(i in 0 until n) drawArc(wheelColors[i%wheelColors.size],start+i*360f/n,360f/n-1.2f,true,
+                    Offset(c.x-radius,c.y-radius),Size(radius*2,radius*2))
+                drawCircle(Color.White,radius*.20f,c)
+                drawCircle(Color(0xFFC9B3DB),radius*.11f,c)
+            }
+            // Each Text node is laid out once. Nested counter-rotation keeps glyphs upright
+            // while the parent layer moves their centers around the wheel.
+            displayLabels.forEachIndexed { index,label ->
+                Text(
+                    text=label,
+                    modifier=Modifier.align(Alignment.Center).graphicsLayer {
+                        translationX=labelCos[index]*labelDistancePx
+                        translationY=labelSin[index]*labelDistancePx
+                        rotationZ=-angle.value
+                    },
+                    color=Color.White,
+                    fontSize=labelFontSize,
+                    fontWeight=FontWeight.Bold,
+                    textAlign=TextAlign.Center,
+                    maxLines=1,
+                    softWrap=false
+                )
             }
         }
         // The fixed pointer stays outside the rotating layer.
