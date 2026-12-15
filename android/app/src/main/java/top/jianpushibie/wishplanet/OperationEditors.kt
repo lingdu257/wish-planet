@@ -1,5 +1,10 @@
 package top.jianpushibie.wishplanet
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -151,16 +156,22 @@ internal fun MatchEditor(plans: JSONArray, enabled: Boolean, propose: (String, J
         TextButton(enabled=enabled,onClick={advanced=!advanced}) {
             Text(if(advanced) "收起额外奖励" else "展开额外奖励（可选）")
         }
-        if(advanced) {
-            MatchChoice("有效救援",rescues,0..2,enabled){rescues=it}
-            MatchChoice("有效复仇",revenge,0..2,enabled){revenge=it}
-            MatchChoice("手雷淘汰（不与灭队重叠）",grenades,0..((kills ?: 0)-4*squads).coerceAtLeast(0),enabled && kills!=null){grenades=it}
-            MatchChoice("满编队淘汰",squads,0..(((kills ?: 0)-grenades).coerceAtLeast(0)/4),enabled && kills!=null){squads=it}
-            MatchChoice("指定任务积分",task,listOf(0,2,3,4,5),enabled){task=it}
-            MatchFlag("老板存活",bossAlive,enabled){bossAlive=it;if(!it)bossZero=false}
-            MatchFlag("老板零淘汰",bossZero,enabled&&bossAlive){bossZero=it}
-            MatchFlag("本局最佳配合",teamwork,enabled){teamwork=it}
-            MatchFlag("双方同意的互动任务已完成",social,enabled){social=it}
+        AnimatedVisibility(
+            visible=advanced,
+            enter=expandVertically(animationSpec=spring<Int>(dampingRatio=0.9f,stiffness=Spring.StiffnessMediumLow)),
+            exit=shrinkVertically(animationSpec=spring<Int>(dampingRatio=0.9f,stiffness=Spring.StiffnessMediumLow))
+        ) {
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                MatchChoice("有效救援",rescues,0..2,enabled){rescues=it}
+                MatchChoice("有效复仇",revenge,0..2,enabled){revenge=it}
+                MatchChoice("手雷淘汰（不与灭队重叠）",grenades,0..((kills ?: 0)-4*squads).coerceAtLeast(0),enabled && kills!=null){grenades=it}
+                MatchChoice("满编队淘汰",squads,0..(((kills ?: 0)-grenades).coerceAtLeast(0)/4),enabled && kills!=null){squads=it}
+                MatchChoice("指定任务积分",task,listOf(0,2,3,4,5),enabled){task=it}
+                MatchFlag("老板存活",bossAlive,enabled){bossAlive=it;if(!it)bossZero=false}
+                MatchFlag("老板零淘汰",bossZero,enabled&&bossAlive){bossZero=it}
+                MatchFlag("本局最佳配合",teamwork,enabled){teamwork=it}
+                MatchFlag("双方同意的互动任务已完成",social,enabled){social=it}
+            }
         }
         val extras = listOf(
             rescues.takeIf{it>0}?.let{"救援 $it"},
