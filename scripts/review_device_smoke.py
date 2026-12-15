@@ -39,6 +39,27 @@ def visible_contains(label):
         for n in dump().iter("node")
     )
 
+def visible_in_viewport(label):
+    root = dump()
+    size = shell("wm", "size")
+    match = re.findall(r"(\d+)x(\d+)", size)
+    if not match:
+        raise AssertionError("Cannot read emulator display size")
+    screen_w, screen_h = map(int, match[-1])
+    for node in root.iter("node"):
+        value = node.get("text", "") + " " + node.get("content-desc", "")
+        if label not in value or node.get("visible-to-user") == "false":
+            continue
+        bounds = re.findall(r"\d+", node.get("bounds", ""))
+        if len(bounds) != 4:
+            continue
+        x1, y1, x2, y2 = map(int, bounds)
+        if x2 > 0 and y2 > 0 and x1 < screen_w and y1 < screen_h:
+            return True
+    return False
+
+
+
 
 def wait_visible_contains(label, timeout=6):
     deadline = time.time() + timeout
@@ -169,6 +190,35 @@ def swipe_largest_scrollable_up():
     end_y = y1 + max(60, min(120, int(height * 0.25)))
     shell("input", "swipe", str(x), str(start_y), str(x), str(end_y), "450")
     time.sleep(0.8)
+
+
+def swipe_vertical_scrollable(up, distance=300):
+    root = dump()
+    candidates = []
+    for node in root.iter("node"):
+        if node.get("scrollable") != "true":
+            continue
+        bounds = re.findall(r"\d+", node.get("bounds", ""))
+        if len(bounds) != 4:
+            continue
+        x1, y1, x2, y2 = map(int, bounds)
+        width, height = x2 - x1, y2 - y1
+        if height <= width * 1.1 or height < 240:
+            continue
+        candidates.append((width * height, x1, y1, x2, y2))
+    if not candidates:
+        raise AssertionError("No vertical scrollable content container found")
+    _, x1, y1, x2, y2 = max(candidates)
+    x = (x1 + x2) // 2
+    margin = max(50, min(90, int((y2 - y1) * 0.12)))
+    if up:
+        start_y = y2 - margin
+        end_y = max(y1 + margin, start_y - distance)
+    else:
+        start_y = y1 + margin
+        end_y = min(y2 - margin, start_y + distance)
+    shell("input", "swipe", str(x), str(start_y), str(x), str(end_y), "300")
+    time.sleep(0.45)
 
 
 def screenshot(name):
@@ -329,6 +379,22 @@ def main():
     launch()
     assert_alive()
     screenshot("05-resume")
+
+    # The page header must collapse with vertical content scrolling; only the tab row stays pinned.
+    tap_tab("首页", forward=False)
+    for _ in range(6):
+        if visible_in_viewport("心愿乐园"):
+            break
+        swipe_vertical_scrollable(up=False, distance=360)
+    assert visible_in_viewport("心愿乐园"), "Expanded app header is not visible after scrolling back to the top"
+    screenshot("05b-header-expanded")
+    for _ in range(6):
+        if not visible_in_viewport("心愿乐园"):
+            break
+        swipe_vertical_scrollable(up=True, distance=280)
+    assert not visible_in_viewport("心愿乐园"), "App header remained fixed after upward scrolling"
+    assert visible_in_viewport("首页"), "Navigation tab row should remain pinned while the header collapses"
+    screenshot("05c-header-collapsed")
 
     # Exercise both unified wheel surfaces and the actual result animation.
     tap_tab("结算转盘", forward=True)
