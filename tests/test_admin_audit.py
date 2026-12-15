@@ -77,3 +77,16 @@ def test_truth_question_and_payment_references_are_not_copied_to_audit(tmp_path)
     assert row['request']=={'question_configured':True}
     assert 'question' not in row['result']
     assert '17' not in str(row['request'])+str(row['result'])
+
+
+def test_external_payment_reference_is_not_persisted_in_admin_audit(tmp_path):
+    c=TestClient(create_app(tmp_path/'payment-redaction.db','a'*40,'b'*40,100000))
+    fee_id='audit-fee-001'
+    assert post(c,'/admin/fees','admin','audit-fee-create',{'fee_id':fee_id,'cents':2599}).status_code==200
+    response=post(c,f'/admin/fees/{fee_id}/settle','admin','audit-fee-settle',
+        {'expected_points':0,'payment_ref':'external-payment-ref-2026'})
+    assert response.status_code==200
+    rows=c.get('/admin/audit',headers=h('admin')).json()['events']
+    row=next(x for x in rows if x['action']=='fee_settle')
+    assert row['request']=={'op':'fee_settle','id':fee_id,'expected_points':0}
+    assert 'external-payment-ref-2026' not in str(row)
