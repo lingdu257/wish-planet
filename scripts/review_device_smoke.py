@@ -75,6 +75,48 @@ def tap_contains(label):
     raise AssertionError("Missing visible text containing: " + label)
 
 
+def tap_if_visible(label):
+    for n in dump().iter("node"):
+        if n.get("text") == label or n.get("content-desc") == label:
+            bounds = re.findall(r"\\d+", n.get("bounds", ""))
+            if len(bounds) != 4:
+                continue
+            x1, y1, x2, y2 = map(int, bounds)
+            shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            time.sleep(0.8)
+            return True
+    return False
+
+
+def tap_tab(label, forward):
+    for _ in range(10):
+        if tap_if_visible(label):
+            return
+        root = dump()
+        candidates = []
+        for node in root.iter("node"):
+            if node.get("scrollable") != "true":
+                continue
+            bounds = re.findall(r"\\d+", node.get("bounds", ""))
+            if len(bounds) != 4:
+                continue
+            x1, y1, x2, y2 = map(int, bounds)
+            width, height = x2 - x1, y2 - y1
+            if width > height * 2 and y1 < 1000:
+                candidates.append((width * height, x1, y1, x2, y2))
+        if not candidates:
+            raise AssertionError("Horizontal tab row not found while locating tab: " + label)
+        _, x1, y1, x2, y2 = max(candidates)
+        y = (y1 + y2) // 2
+        if forward:
+            start_x, end_x = x2 - 50, x1 + 50
+        else:
+            start_x, end_x = x1 + 50, x2 - 50
+        shell("input", "swipe", str(start_x), str(y), str(end_x), str(y), "350")
+        time.sleep(0.5)
+    raise AssertionError("Tab not reachable after horizontal scrolling: " + label)
+
+
 def swipe_largest_scrollable_up():
     root = dump()
     candidates = []
@@ -198,6 +240,25 @@ def main():
     launch()
     assert_alive()
     screenshot("05-resume")
+
+    # Exercise both unified wheel surfaces and the actual result animation.
+    tap_tab("结算转盘", forward=True)
+    assert wait_visible_contains("本地转盘动画预览", timeout=4), "Review-only wheel preview control missing"
+    shell("dumpsys", "gfxinfo", PACKAGE, "reset")
+    tap("本地转盘动画预览")
+    assert wait_visible_contains("转盘旋转中", timeout=3), "Wheel animation dialog did not open"
+    time.sleep(0.6)
+    screenshot("06-wheel-animation-mid")
+    time.sleep(2.1)
+    assert wait_visible_contains("本地转盘预览完成", timeout=3), "Wheel animation did not complete"
+    capture_gfxinfo("wheel-animation")
+    screenshot("06b-wheel-animation-complete")
+    tap("完成")
+
+    tap_tab("玩法转盘", forward=True)
+    screenshot("06c-choice-wheel")
+    assert visible_contains("百变玩法转盘"), "Choice wheel page did not render"
+    tap_tab("首页", forward=False)
 
     set_rotation(1)
     assert_orientation(True)
