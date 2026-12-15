@@ -188,6 +188,48 @@ def launch():
     time.sleep(2)
 
 
+def wait_for_review_home(timeout=25):
+    deadline = time.time() + timeout
+    recoveries = 0
+    last_texts = []
+    while time.time() < deadline:
+        root = dump()
+        last_texts = [
+            node.get("text", "").strip()
+            for node in root.iter("node")
+            if node.get("text", "").strip()
+        ]
+        if any("切换陪玩端" in value for value in last_texts):
+            return True
+        if any("Pixel Launcher isn't responding" in value for value in last_texts):
+            screenshot("00-launcher-anr")
+            ET.ElementTree(root).write(OUT / "00-launcher-anr.xml", encoding="unicode")
+            if not (OUT / "logcat-launcher-anr.txt").exists():
+                (OUT / "logcat-launcher-anr.txt").write_text(
+                    shell("logcat", "-d", "-t", "400"), encoding="utf-8"
+                )
+            action = "Wait" if recoveries == 0 else "Close app"
+            try:
+                if action in last_texts:
+                    tap(action)
+            except Exception as exc:
+                (OUT / "launcher-recovery-error.txt").write_text(str(exc), encoding="utf-8")
+                shell("input", "keyevent", "KEYCODE_BACK")
+            if action == "Close app":
+                try:
+                    shell("am", "force-stop", "com.google.android.apps.nexuslauncher")
+                except Exception:
+                    pass
+            recoveries += 1
+            launch()
+            continue
+        time.sleep(0.4)
+    (OUT / "00-launch-failure.txt").write_text(
+        " | ".join(last_texts[:80]), encoding="utf-8"
+    )
+    return False
+
+
 def set_rotation(rotation):
     shell("settings", "put", "system", "accelerometer_rotation", "0")
     shell("settings", "put", "system", "user_rotation", str(rotation))
@@ -240,7 +282,7 @@ def main():
     shell("settings", "put", "system", "font_scale", "1.0")
     launch()
     assert_alive()
-    if not wait_visible_contains("切换陪玩端", timeout=8):
+    if not wait_for_review_home(timeout=25):
         screenshot("00-launch-failure")
         root = dump()
         texts = [
@@ -248,7 +290,7 @@ def main():
             if n.get("text", "").strip()
         ]
         raise AssertionError(
-            "Review admin entry missing after launch; visible texts: "
+            "Review admin entry missing after launcher recovery; visible texts: "
             + " | ".join(texts[:80])
         )
     screenshot("01-admin")
