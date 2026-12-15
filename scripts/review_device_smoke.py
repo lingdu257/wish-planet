@@ -75,6 +75,30 @@ def tap_contains(label):
     raise AssertionError("Missing visible text containing: " + label)
 
 
+def swipe_largest_scrollable_up():
+    root = dump()
+    candidates = []
+    for node in root.iter("node"):
+        if node.get("scrollable") != "true":
+            continue
+        bounds = re.findall(r"\d+", node.get("bounds", ""))
+        if len(bounds) != 4:
+            continue
+        x1, y1, x2, y2 = map(int, bounds)
+        area = max(0, x2 - x1) * max(0, y2 - y1)
+        if area > 0:
+            candidates.append((area, x1, y1, x2, y2))
+    if not candidates:
+        raise AssertionError("No scrollable content container found")
+    _, x1, y1, x2, y2 = max(candidates)
+    x = (x1 + x2) // 2
+    height = y2 - y1
+    start_y = y2 - max(60, min(100, int(height * 0.16)))
+    end_y = y1 + max(60, min(120, int(height * 0.25)))
+    shell("input", "swipe", str(x), str(start_y), str(x), str(end_y), "450")
+    time.sleep(0.8)
+
+
 def screenshot(name):
     (OUT / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
     (OUT / (name + ".xml")).write_text(
@@ -176,9 +200,11 @@ def main():
             + " | ".join(texts[:60])
         )
     if not wait_visible_contains("应付费用", timeout=2):
-        shell("input", "swipe", "1200", "1010", "1200", "790", "300")
-        time.sleep(0.8)
-        screenshot("07b-fee-form-scrolled")
+        for attempt in range(1, 4):
+            swipe_largest_scrollable_up()
+            screenshot("07b-fee-form-scroll-" + str(attempt))
+            if wait_visible_contains("应付费用", timeout=2):
+                break
     assert visible_contains("应付费用"), "Fee amount field is not reachable in landscape"
     tap_contains("应付费用")
     ime = shell("dumpsys", "input_method")
