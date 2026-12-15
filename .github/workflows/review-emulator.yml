@@ -21,6 +21,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: 49439896109
           artifact-ids: 16832523646
+          merge-multiple: true
           path: review-apk
       - name: Verify exact preview binary
         run: |
