@@ -201,3 +201,12 @@
 - Run 49448947420通过APK构建/签名并执行到方向断言，但失败信息为“Cannot read emulator display bounds”。根因是UIAutomator XML的hierarchy根节点有rotation属性，而屏幕bounds在第一个子node，脚本读取了错误层级；不能据此判断wm旋转命令失败。
 - 提交 `28108d7830c07bf08ef9c060a162c5f60b56a4b5`修正为从首个node读取bounds，再以width>height断言landscape；恢复portrait时以height>=width断言。
 - 新回归将验证旋转锁是否实际生效，之后才进入费用Tab、输入框和IME专项。
+
+
+### IME截图复核及键盘收起后按钮滚动验收（2026-12-15）
+- Run 49449576433的Evidence Artifact 16836958684已下载并检查。06-landscape截图为2400×1080，UIAutomator rotation=1；横屏前置条件现在通过。
+- 08-keyboard-open.png：紧凑顶栏工作，金额字段“应付费用（分，100分=1元）”与输入框显示在数字键盘上方；XML bounds为字段label [254,332][665,378]、EditText [212,334][2316,502]。IME遮挡缺陷在该CI模拟器样本下已获得修复证据。
+- 08b-keyboard-typed.png与XML：EditText text=1234、focused=true，字段仍可见。键盘弹出及输入阶段通过。
+- Run失败于键盘收起后立即要求“创建账单”按钮可见。FeeIntro整个Panel是LazyColumn中的一个item，按钮在金额输入字段之后；脚本此前停在字段可见处，未滚动到Panel尾部，也未在Back后截图或确认IME隐藏。因此当前不能把它归为应用Bug。
+- 提交 `58ec45211444dcef27039a24cde85e556edb1693`新增按Back后的截图、IME隐藏断言、1234保留断言，并在必要时继续向上滑动真实LazyColumn至“创建账单”按钮；最多3次，每次保存证据。
+- 正则额外转义修复提交 `dacff803e5290c9d3f888dac4d704c1dbdab81a4`。下一轮需确认IME真正收起、值保留及按钮可达；之后再做真机验收。
