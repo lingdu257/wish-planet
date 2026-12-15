@@ -188,9 +188,10 @@ def launch():
     time.sleep(2)
 
 
-def wait_for_review_home(timeout=25):
+def wait_for_review_home(timeout=30):
     deadline = time.time() + timeout
     recoveries = 0
+    stable_hits = 0
     last_texts = []
     while time.time() < deadline:
         root = dump()
@@ -200,7 +201,12 @@ def wait_for_review_home(timeout=25):
             if node.get("text", "").strip()
         ]
         if any("切换陪玩端" in value for value in last_texts):
-            return True
+            stable_hits += 1
+            if stable_hits >= 3:
+                return True
+            time.sleep(0.5)
+            continue
+        stable_hits = 0
         if any("Pixel Launcher isn't responding" in value for value in last_texts):
             screenshot("00-launcher-anr")
             ET.ElementTree(root).write(OUT / "00-launcher-anr.xml", encoding="unicode")
@@ -208,7 +214,7 @@ def wait_for_review_home(timeout=25):
                 (OUT / "logcat-launcher-anr.txt").write_text(
                     shell("logcat", "-d", "-t", "400"), encoding="utf-8"
                 )
-            action = "Wait" if recoveries == 0 else "Close app"
+            action = "Close app" if recoveries == 0 else "Wait"
             try:
                 if action in last_texts:
                     tap(action)
@@ -221,7 +227,8 @@ def wait_for_review_home(timeout=25):
                 except Exception:
                     pass
             recoveries += 1
-            launch()
+            shell("am", "start", "-n", ACTIVITY)
+            time.sleep(2)
             continue
         time.sleep(0.4)
     (OUT / "00-launch-failure.txt").write_text(
@@ -296,7 +303,7 @@ def main():
     screenshot("01-admin")
 
     shell("dumpsys", "gfxinfo", PACKAGE, "reset")
-    tap("切换陪玩端")
+    tap_contains("切换陪玩端")
     assert visible("切换管理端"), "Role switch did not update"
     capture_gfxinfo("role-switch")
     screenshot("02-player")
