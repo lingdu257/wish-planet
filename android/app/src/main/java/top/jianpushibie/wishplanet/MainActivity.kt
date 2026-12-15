@@ -479,20 +479,25 @@ private fun WishPlanet() {
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(if (isLandscape) 4.dp else 12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 0.dp)
-            ) {
-                Text(
-                    "心愿乐园",
-                    style = if (isLandscape) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
+            if (isLandscape) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("心愿乐园", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        if(reviewPreview) "内部只读预览 · RC16-review" else "原生安卓开发版 · RC16",
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            } else {
+                Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
                     if(reviewPreview) "内部只读预览 · RC16-review" else "原生安卓开发版 · RC16",
                     color = MaterialTheme.colorScheme.secondary,
-                    style = if (isLandscape) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
             Spacer(Modifier.height(if (isLandscape) 4.dp else 12.dp))
