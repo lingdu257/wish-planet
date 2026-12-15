@@ -109,8 +109,9 @@ def create_app(db_path, admin_token, player_token, initial_budget=0, allow_legac
             messages.emit(c,role,body,result,now)
             return result
     @app.get('/admin/audit')
-    def admin_audit(limit:int=50,before:int|None=None,role=Depends(auth)):
+    def admin_audit(response:Response,limit:int=50,before:int|None=None,role=Depends(auth)):
         permit(role,'admin')
+        response.headers['Cache-Control']='no-store'
         if not 1<=limit<=100 or (before is not None and before<1): fail(422,'invalid audit cursor')
         with tx() as c:
             if before is None:
