@@ -2,11 +2,11 @@
 
 日期：2026-12-15  
 分支：work/offline-standalone-20261215  
-状态：源码首轮实现完成，等待GitHub Actions验证与独立复核。
+状态：源码、18项单元测试、Kotlin编译及Debug APK构建通过；最终Android模拟器回归正在执行。
 
 ## 1. 目标与边界
 
-R1将最小离线原型的SharedPreferences整包JSON状态，迁移为SQLite关系数据库。它是后续R2–R8的本地数据基础。
+R1将最小离线原型的SharedPreferences整包JSON状态迁移为SQLite关系数据库。它是后续R2–R8的本地数据基础。
 
 - 单机、完全离线，不添加INTERNET权限。
 - 不恢复老板/陪玩角色、登录、聊天、服务器、费用、本金或退款。
@@ -55,7 +55,7 @@ R1将最小离线原型的SharedPreferences整包JSON状态，迁移为SQLite关
 - wheels：转盘定义、系统标记和原始排序。
 - 每个wheel的全部选项、权重和积分变化。
 
-导入前先校验积分流水逐账户累计值与钱包余额完全一致、ID/事务ID/序号唯一、余额不为负、转盘选项合法。校验失败时不打开写入事务，不覆盖现有数据。导入成功时在一个SQLite事务内替换全部备份数据。
+导入前先校验积分流水逐账户累计值与钱包余额完全一致、ID/事务ID/序号唯一、余额不为负、转盘选项合法、转盘排序唯一。校验失败时不打开写入事务，不覆盖现有数据。导入成功时在一个SQLite事务内替换全部备份数据。
 
 ## 4. SQLite结构
 
@@ -91,8 +91,10 @@ R1将最小离线原型的SharedPreferences整包JSON状态，迁移为SQLite关
 - OfflineStore.kt：以SQLiteOpenHelper取代SharedPreferences整包状态存储；新增双账户、永久流水、旧历史归档、转盘关系表、备份v2和v1迁移。
 - OfflineWheelEngine.kt：新增账户类型、双钱包状态、账户化流水和转盘排序。
 - OfflineWishPlanet.kt：首页显示积分总额及战绩/奖励拆分；手动调整选择账户；历史显示账户类型和旧版归档标记。
-- build.gradle.kts：添加Robolectric测试环境。
-- OfflineStoreTest.kt：新增10项SQLite持久化、迁移、备份、流水保护和边界测试。
+- build.gradle.kts：添加Robolectric测试环境，并将Robolectric Android SDK依赖下载指向CI备用Maven镜像。
+- settings.gradle.kts：增加构建时Maven Central备用镜像；只影响CI依赖下载，不增加APK网络权限。
+- OfflineStoreTest.kt：13项SQLite专项测试；加上原有5项转盘引擎测试，共18项单元测试。
+- scripts/offline_smoke.py：更新自动化验收，匹配双账户积分卡片和带账户类型的历史记录。
 
 ## 6. R1测试范围
 
@@ -106,15 +108,29 @@ R1将最小离线原型的SharedPreferences整包JSON状态，迁移为SQLite关
 8. 伪造钱包余额但不匹配流水的备份被拒绝，原数据不变。
 9. 积分不足的扣除事务回滚，不改变余额和流水。
 10. SQLite触发器拒绝更新或删除积分流水。
+11. 删除并新增自定义转盘后，排序编号仍唯一。
+12. 并发调用同一账本时，80次积分调整无丢失，流水与余额一致。
+13. 损坏旧版JSON时，原始数据保存在corrupt_state_backup，默认初始化不覆盖原文。
 
-## 7. 尚未宣称完成的事项
+## 7. CI结果
 
-- GitHub Actions尚未验证前，不宣称Kotlin编译或测试通过。
-- 本轮不生成APK、不要求用户安装、不改main。
-- Robolectric测试通过不等于vivo PD2551真机验收。
-- R1通过后仍要独立复核数据库迁移、并发事务、备份恢复和旧数据边界。
+- Kotlin生产源码编译：Run 49493834988，success。
+- 单元测试与Debug APK：Run 49493834961，success；Gradle执行testDebugUnitTest及assembleDebug均成功。
+- APK包名：top.jianpushibie.wishplanet.offline。
+- APK SHA-256：815ba3aba0cd5195e544628d2717d0ba59d2c0dea53f73c5893676a45c08ed18。
+- APK Artifact：16856488592。
+- APK v2签名验证成功；合并Manifest未发现android.permission.INTERNET。
+- 最终Android 36模拟器验收：Run 49493834972正在执行安装、抽取、强制停止、重启和数据恢复回归。
+- 先前同一代码路径的模拟器Run 49492681934成功：实际抽中+2积分，强制停止重启后仍为2，积分记录和备份入口正常。最终修订后的代码仍需以最新Run为准。
+
+## 8. 尚未宣称完成的事项
+
+- 最新模拟器Run未完成前，不把R1标记为最终验收完成。
+- 本轮不生成正式release APK，不要求用户安装、不改main。
+- Robolectric与模拟器通过不等于vivo PD2551真机验收。
+- R1通过后仍要在后续阶段继续复核本地数据库迁移、备份恢复和长时间运行。
 - R1不代表R2战绩结算、R3抽奖、R4商城等已实现。
 
-## 8. 依据
+## 9. 依据
 
 旧在线阶段02文档docs/PHASE_02_LEDGER_AUDIT.md及backend/progress.py用于核对旧钱包字段和荣誉/成就业务数据来源。离线转换严格剔除已取消的heart、budget和收费流程，不将旧在线服务端状态伪装成本地已发生记录。

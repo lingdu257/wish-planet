@@ -23,7 +23,7 @@
 
 ## 当前开发阶段
 
-R1：SQLite本地数据库、战绩/奖励双钱包、永久积分流水、旧数据迁移、v1/v2备份兼容。GitHub Actions验证中。
+R1：SQLite双钱包、永久积分流水、旧数据迁移、v1/v2备份兼容、18项单元测试和Android 36模拟器验收。Kotlin编译、单元测试及Debug APK构建通过；最终修订后的模拟器回归正在执行。
 
 ## 明确删除
 
@@ -41,4 +41,4 @@ R1：SQLite本地数据库、战绩/奖励双钱包、永久积分流水、旧�
 - minSdk 26 / targetSdk 35 / compileSdk 35
 - 当前Debug包仅为最小原型，不是最终完整交付包。
 
-Android原生Kotlin + Jetpack Compose，JDK 17、Gradle 8.9。CI运行Kotlin单元测试、APK构建并检查合并Manifest不含INTERNET权限。
+Android原生Kotlin + Jetpack Compose，JDK 17、Gradle 8.9。构建时使用Maven备用镜像只用于依赖下载，不会加入APK联网能力。
