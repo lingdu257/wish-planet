@@ -150,6 +150,137 @@ private class ReadApi(base: String, private val token: String) {
     }
 }
 
+
+private fun demoObject(vararg fields:Pair<String,Any?>):JSONObject =
+    JSONObject().apply { fields.forEach { put(it.first,it.second) } }
+
+private fun demoArray(values:Iterable<Any?>):JSONArray =
+    JSONArray().apply { values.forEach { put(it) } }
+
+private fun demoSnapshot(admin:Boolean):Snapshot {
+    val prizes=listOf(
+        demoObject("id" to "G06","name" to "暖心小礼物","points" to 188,"free_ppm" to 1200),
+        demoObject("id" to "G08","name" to "奶茶约会券","points" to 288,"free_ppm" to 900),
+        demoObject("id" to "G12","name" to "星光纪念礼","points" to 500,"free_ppm" to 500),
+        demoObject("id" to "G16","name" to "周末惊喜礼盒","points" to 680,"free_ppm" to 300),
+        demoObject("id" to "G21","name" to "专属纪念礼","points" to 888,"free_ppm" to 150),
+        demoObject("id" to "G27","name" to "梦幻心愿礼","points" to 1288,"free_ppm" to 80)
+    )
+    val contracts=(1..6).map { i -> demoObject("kills" to (i*2+2),"rank" to (7-i).coerceAtLeast(1),"bonus" to (i*20)) }
+    val penalties=listOf(
+        listOf("分享一件开心的小事","说出一个兴趣爱好","选择一首喜欢的歌"),
+        listOf("分享最近一次旅行","说出一个小愿望","描述理想的周末","推荐一部喜欢的剧"),
+        listOf("分享一次难忘经历","说出最看重的品质","讲一个童年故事","选择一次想体验的活动"),
+        listOf("共同制定一个小目标","分享一个未来计划","说出最喜欢的相处方式","互相推荐一本书")
+    )
+    val rules=demoObject(
+        "prizes" to demoArray(prizes),
+        "contracts" to demoArray(contracts),
+        "penalties" to demoArray(penalties.map { demoArray(it) })
+    )
+    val achievements=demoArray(listOf(
+        demoObject("code" to "kills100","title" to "百人淘汰","progress" to 82,"target" to 100,"claimable" to 0),
+        demoObject("code" to "matches20","title" to "并肩作战","progress" to 24,"target" to 20,"claimable" to 10),
+        demoObject("code" to "rescues10","title" to "及时救援","progress" to 7,"target" to 10,"claimable" to 0),
+        demoObject("code" to "wins5","title" to "胜利同行","progress" to 6,"target" to 5,"claimable" to 15)
+    ))
+    val wishes=demoArray(listOf(
+        demoObject("slot" to "short","prize_id" to "G06","prize" to demoObject("name" to "暖心小礼物"),"progress" to 67,"badges" to demoArray(listOf(25,50))),
+        demoObject("slot" to "medium","prize_id" to "G12","prize" to demoObject("name" to "星光纪念礼"),"progress" to 32,"badges" to demoArray(listOf(25))),
+        demoObject("slot" to "long","prize_id" to "G27","prize" to demoObject("name" to "梦幻心愿礼"),"progress" to 12,"badges" to demoArray(emptyList<Int>()))
+    ))
+    val collection=demoArray(listOf(
+        demoObject("id" to "G06","name" to "暖心小礼物","lit" to true),
+        demoObject("id" to "G08","name" to "奶茶约会券","lit" to true),
+        demoObject("id" to "G12","name" to "星光纪念礼","lit" to false),
+        demoObject("id" to "G16","name" to "周末惊喜礼盒","lit" to false)
+    ))
+    val progress=demoObject(
+        "honor" to demoObject("level" to 5,"name" to "钻石女战神","next" to 2000),
+        "stats" to demoObject("matches" to 28,"kills" to 186,"wins" to 7,"lifetime" to 1480),
+        "achievements" to achievements,"wishes" to wishes,"collection" to collection
+    )
+    val catalog=(1..23).map { code ->
+        demoObject("code" to code,"name" to when(code){1->"勇气徽章";2->"幸运星";3->"守护之盾";15->"任务宝箱";else->"基础道具$code"},
+            "effect" to "用于下一局自愿计划，实际效果以服务器规则为准。",
+            "purchasable" to (code in 1..4),"price" to 80+code*10,
+            "availability" to if(code in 1..4) "shop" else "drop_only")
+    }
+    val rareCatalog=(24..31).map { code ->
+        demoObject("code" to code,"name" to when(code){24->"星耀守护卡";26->"双重契约卡";30->"梦幻宝箱";else->"稀有道具$code"},
+            "rarity" to "稀有","effect" to "免费里程碑道具，按服务端规则使用。",
+            "availability" to "milestone_only","played" to 18,"required_matches" to 20,"claimed" to (code==24),"claimable" to (code==26))
+    }
+    val inventory=demoArray(listOf(
+        demoObject("id" to "demo-card-0001","code" to 1,"state" to "owned"),
+        demoObject("id" to "demo-card-0015","code" to 15,"state" to "owned","task_kills" to 8,"task_rank" to 3,"task_reward" to 120),
+        demoObject("id" to "demo-card-0030","code" to 30,"state" to "owned")
+    ))
+    val cards=demoObject("catalog" to demoArray(catalog),"rare_catalog" to demoArray(rareCatalog),
+        "inventory" to inventory,"reward_tasks" to demoArray(emptyList<Any?>()))
+    val wheelCategories=listOf(
+        demoObject("kind" to "gift","options" to demoArray(listOf(demoObject("value" to "G06","label" to "暖心小礼物"),demoObject("value" to "G08","label" to "奶茶约会券"))),
+            "preset" to demoObject("value" to "G08","label" to "奶茶约会券"),"preset_invalid" to false,
+            "latest" to demoObject("value" to "G06","label" to "暖心小礼物","mode" to "random")),
+        demoObject("kind" to "contract","options" to demoArray(listOf(demoObject("value" to "1","label" to "一级契约"),demoObject("value" to "2","label" to "二级契约"))),
+            "preset" to JSONObject.NULL,"preset_invalid" to false,"latest" to JSONObject.NULL),
+        demoObject("kind" to "card","options" to demoArray(listOf(demoObject("value" to "demo-card-0001","label" to "勇气徽章"),demoObject("value" to "demo-card-0015","label" to "任务宝箱"))),
+            "preset" to JSONObject.NULL,"preset_invalid" to false,"latest" to JSONObject.NULL),
+        demoObject("kind" to "vault","options" to demoArray(listOf(demoObject("value" to "demo-vault-0001","label" to "星月藏宝凭证"))),
+            "preset" to JSONObject.NULL,"preset_invalid" to false,"latest" to JSONObject.NULL),
+        demoObject("kind" to "challenge","options" to demoArray(listOf(demoObject("value" to "0","label" to "日常互动"),demoObject("value" to "1","label" to "兴趣分享"))),
+            "preset" to JSONObject.NULL,"preset_invalid" to false,"latest" to JSONObject.NULL)
+    )
+    val wheelChoices=demoObject("categories" to demoArray(wheelCategories))
+    val wallet=demoObject("battle" to 1280,"promo" to 460,"heart" to 120)
+    if(admin) wallet.put("budget",20000)
+    val ledger=demoArray(listOf(
+        demoObject("id" to "demo-ledger-01","kind" to "match","battle" to 80,"promo" to 0,"heart" to 0,"day" to "2026-12-14","week" to "2026-W50","ref" to "demo-match-0001"),
+        demoObject("id" to "demo-ledger-02","kind" to "achievement","battle" to 0,"promo" to 10,"heart" to 0,"day" to "2026-12-14","week" to "2026-W50","ref" to "matches20"),
+        demoObject("id" to "demo-ledger-03","kind" to "spin_reward","battle" to 0,"promo" to 5,"heart" to 0,"day" to "2026-12-15","week" to "2026-W51","ref" to "demo-spin-01")
+    ))
+    val budgetLedger=demoArray(listOf(
+        demoObject("id" to "demo-budget-01","amount" to 20000,"kind" to "initial_funding","day" to "2026-12-01"),
+        demoObject("id" to "demo-budget-02","amount" to 5000,"kind" to "fund","day" to "2026-12-10")
+    ))
+    val orders=demoArray(listOf(demoObject("id" to "demo-order-0001","prize" to "G06","points" to 188,"state" to "pending","source" to "exchange")))
+    val draws=demoArray(listOf(demoObject("id" to "demo-draw-0001","kind" to "free","state" to "offer","prize" to "G08")))
+    val fees=demoArray(listOf(demoObject("id" to "demo-fee-0001","cents" to 9900,"selected" to 200,"state" to "settled","remaining" to 120,"bonus" to 100,"released" to 40)))
+    val refunds=demoArray(listOf(demoObject("id" to "demo-refund-0001","state" to "pending","points" to 50)))
+    val plans=demoArray(listOf(demoObject("match_id" to "demo-match-0001","state" to "settled","tier" to 2,"extra_tier" to 0,"challenge_task" to 1)))
+    val latestMatch=demoObject("can_offer" to true,"match" to demoObject("id" to "demo-match-0002","kills" to 8,"rank" to 3))
+    val offers=demoArray(listOf(demoObject("match_id" to "demo-match-0002","level" to 2,"task" to 4,"state" to "offered")))
+    val vault=demoArray(listOf(demoObject("id" to "demo-vault-0001","level" to "R","title" to "星月藏宝凭证","state" to "open")))
+    val messages=demoObject("unread" to 2,"latest_id" to 3,"items" to demoArray(listOf(
+        demoObject("id" to 1,"title" to "本周战绩已结算","created" to "2026-12-14 20:30","read" to false,"section" to "战绩"),
+        demoObject("id" to 2,"title" to "心愿礼物已更新","created" to "2026-12-14 19:10","read" to false,"section" to "订单"),
+        demoObject("id" to 3,"title" to "新的趣味挑战邀请","created" to "2026-12-14 18:05","read" to true,"section" to "挑战")
+    )))
+    val spin=demoObject("pending" to 1,"deferred_points" to 5,"next_designated_question" to 11,
+        "history" to demoArray(listOf(
+            demoObject("match_id" to "demo-spin-0001","kind" to "truth","state" to "revealed","asker" to "admin","question" to 11,"suggestion" to 12,"mode" to "random","reversal_state" to ""),
+            demoObject("match_id" to "demo-spin-0002","kind" to "points","state" to "credited","points" to 5,"credited" to 5)
+        )))
+    val accounts=if(admin) demoArray(listOf(
+        demoObject("phone" to "138****0001","nickname" to "示例陪玩","state" to "active","created" to "2026-12-01"),
+        demoObject("phone" to "139****0002","nickname" to "待关联用户","state" to "pending","created" to "2026-12-14")
+    )) else demoArray(emptyList<Any?>())
+    val growth=demoObject("events" to demoArray(listOf(
+        demoObject("id" to 1,"event_type" to "match_settled","created_at" to "2026-12-14T12:30:00Z","payload" to demoObject("kills" to 8,"rank" to 3,"earned" to 80)),
+        demoObject("id" to 2,"event_type" to "honor_level_up","created_at" to "2026-12-13T12:30:00Z","payload" to demoObject("level" to 5,"title" to "钻石女战神")),
+        demoObject("id" to 3,"event_type" to "prize_won","created_at" to "2026-12-12T12:30:00Z","payload" to demoObject("prize_id" to "G08")),
+        demoObject("id" to 4,"event_type" to "truth_round_completed","created_at" to "2026-12-11T12:30:00Z","payload" to demoObject("kind" to "truth"))
+    )))
+    val adminAudit=if(admin) demoObject("events" to demoArray(listOf(
+        demoObject("id" to "demo-audit-01","action" to "wheel_preset","target" to "gift","created" to "2026-12-14T10:00:00Z",
+            "request" to demoObject("kind" to "gift","value" to "G08"),"result" to demoObject("state" to "saved")),
+        demoObject("id" to "demo-audit-02","action" to "account_activate","target" to "138****0001","created" to "2026-12-13T10:00:00Z",
+            "request" to demoObject(),"result" to demoObject("state" to "active"))
+    ))) else demoObject("events" to demoArray(emptyList<Any?>()))
+    return Snapshot(wallet,ledger,budgetLedger,rules,progress,orders,cards,draws,fees,refunds,plans,latestMatch,
+        offers,vault,messages,spin,accounts,wheelChoices,growth,adminAudit)
+}
+
 @Composable
 private fun WishPlanet() {
     val base = API_ROOT
