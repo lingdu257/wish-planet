@@ -65,6 +65,24 @@ jobs:
           profile: pixel_6
           disable-animations: false
           script: adb install android/app/build/outputs/apk/debug/app-debug.apk && python scripts/review_device_smoke.py
+      - name: Analyze Perfetto wheel trace
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          TRACE="review-evidence/wheel-animation.pftrace"
+          OUT="review-evidence/perfetto-analysis"
+          mkdir -p "$OUT"
+          if [[ ! -s "$TRACE" ]]; then
+            echo "Perfetto trace was not captured on this emulator run." > "$OUT/trace-unavailable.txt"
+            exit 0
+          fi
+          curl -fsSL https://get.perfetto.dev/trace_processor -o /tmp/trace_processor
+          chmod +x /tmp/trace_processor
+          /tmp/trace_processor query "$TRACE" "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name IN ('slice','thread_track','thread','process','thread_state','sched') ORDER BY name;" > "$OUT/available-tables.csv"
+          /tmp/trace_processor query "$TRACE" "SELECT p.name AS process_name, t.name AS thread_name, s.name AS slice_name, ROUND(s.dur / 1e6, 2) AS duration_ms FROM slice s JOIN thread_track tt ON s.track_id=tt.id JOIN thread t ON tt.utid=t.utid JOIN process p ON t.upid=p.upid WHERE p.name LIKE '%wishplanet.review%' AND s.dur >= 5000000 ORDER BY s.dur DESC LIMIT 80;" > "$OUT/top-app-slices.csv"
+          /tmp/trace_processor query "$TRACE" "SELECT t.name AS thread_name, ts.state AS state, ROUND(SUM(ts.dur) / 1e6, 2) AS total_ms, COUNT(*) AS slices FROM thread_state ts JOIN thread t ON ts.utid=t.utid JOIN process p ON t.upid=p.upid WHERE p.name LIKE '%wishplanet.review%' GROUP BY t.name, ts.state ORDER BY total_ms DESC;" > "$OUT/thread-state-summary.csv"
       - name: Upload exact APK built from this commit
         if: always()
         uses: actions/upload-artifact@v4

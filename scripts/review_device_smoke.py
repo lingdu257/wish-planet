@@ -338,6 +338,35 @@ def main():
     screenshot("06d-wheel-animation-unrecorded")
     tap("完成")
 
+    # Capture a separate Perfetto trace to identify UI-thread and scheduler stalls.
+    trace_bounds = wait_bounds_contains("本地转盘动画预览", timeout=8)
+    trace_device = "/data/misc/perfetto-traces/wish-wheel-animation.pftrace"
+    perfetto_started = False
+    try:
+        trace_output = shell(
+            "perfetto", "--background-wait", "-o", trace_device, "-t", "6s",
+            "--app", PACKAGE, "sched", "freq", "idle", "am", "wm", "gfx",
+            "view", "binder_driver", "hal", "dalvik"
+        )
+        trace_pid = trace_output.strip().splitlines()[-1]
+        if not trace_pid.isdigit():
+            raise AssertionError("Unexpected Perfetto start response: " + trace_output)
+        perfetto_started = True
+        (OUT / "perfetto-wheel-start.txt").write_text(trace_output, encoding="utf-8")
+    except Exception as exc:
+        (OUT / "perfetto-wheel-unavailable.txt").write_text(str(exc), encoding="utf-8")
+    if perfetto_started:
+        time.sleep(0.3)
+        tap_bounds(trace_bounds)
+        time.sleep(6.3)
+        try:
+            adb("pull", trace_device, str(OUT / "wheel-animation.pftrace"))
+        except Exception as exc:
+            (OUT / "perfetto-wheel-pull-failure.txt").write_text(str(exc), encoding="utf-8")
+        assert wait_visible_contains("本地转盘预览完成", timeout=2), "Perfetto wheel animation did not complete"
+        screenshot("06e-wheel-animation-perfetto")
+        tap("完成")
+
     tap_tab("玩法转盘", forward=True)
     screenshot("06c-choice-wheel")
     assert visible_contains("百变玩法转盘"), "Choice wheel page did not render"
