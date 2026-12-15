@@ -50,9 +50,16 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           test -d "$SDK_ROOT/platforms/android-35"
           test -x "$SDK_ROOT/build-tools/35.0.0/apksigner"
-      - name: Compile debug APK
+      - name: Compile review APK and unsigned release candidate
         working-directory: android
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease
+      - name: Verify unsigned release variant
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='top.jianpushibie.wishplanet'"
+          sha256sum "$APK"
       - name: Verify APK signature
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk

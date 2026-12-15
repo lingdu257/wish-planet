@@ -22,8 +22,11 @@ def shell(*args):
 
 
 def dump():
-    shell("uiautomator", "dump", "/sdcard/review-window.xml")
-    return ET.fromstring(shell("cat", "/sdcard/review-window.xml"))
+    raw = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+    start, end = raw.find(b"<hierarchy"), raw.rfind(b"</hierarchy>")
+    if start < 0 or end < start:
+        raise RuntimeError("Unable to read the active Android UI hierarchy")
+    return ET.fromstring(raw[start:end + len(b"</hierarchy>")])
 
 
 def visible(label):
@@ -141,23 +144,22 @@ def tap_if_visible(label):
 
 def tap_tab(label, forward):
     for _ in range(10):
-        if tap_if_visible(label):
-            return
         root = dump()
-        candidates = []
+        rows = []
         for node in root.iter("node"):
             if node.get("scrollable") != "true":
                 continue
-            bounds = re.findall(r"\d+", node.get("bounds", ""))
-            if len(bounds) != 4:
-                continue
-            x1, y1, x2, y2 = map(int, bounds)
-            width, height = x2 - x1, y2 - y1
-            if width > height * 2 and y1 < 1000:
-                candidates.append((width * height, x1, y1, x2, y2))
-        if not candidates:
+            x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds", "")))
+            if x2 - x1 > 2 * (y2 - y1) and y2 > y1:
+                rows.append((y1, x1, x2, y2, node))
+        if not rows:
             raise AssertionError("Horizontal tab row not found while locating tab: " + label)
-        _, x1, y1, x2, y2 = max(candidates)
+        y1, x1, x2, y2, row = min(rows, key=lambda candidate: candidate[0])
+        bounds = text_bounds(row, label)
+        if bounds:
+            tap_bounds(bounds)
+            time.sleep(0.8)
+            return
         y = (y1 + y2) // 2
         if forward:
             start_x, end_x = x2 - 50, x1 + 50

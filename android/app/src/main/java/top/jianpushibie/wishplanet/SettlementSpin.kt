@@ -117,7 +117,7 @@ internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
-                        propose:(String,JSONObject,String)->Unit) {
+                        propose:(String,JSONObject,String)->Unit, previewTopic:((WheelOutcome)->Unit)? = null) {
     val id=row.optString("match_id")
     val kind=row.optString("kind")
     val state=row.optString("state")
@@ -161,6 +161,12 @@ internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
                             Text(truthQuestions[question], style = MaterialTheme.typography.titleMedium)
                         }
                     }
+                }
+                if (previewTopic != null && question in truthQuestions.indices) {
+                    OutlinedButton(onClick = {
+                        previewTopic(WheelOutcome(truthThemes, question / 10, truthQuestions[question],
+                            "本地示例 · 第二轮选题", row.optString("mode") == "designated"))
+                    }) { Text("预览第二轮选题") }
                 }
                 if(assignedAsker){
                     Button(enabled=enabled,onClick={

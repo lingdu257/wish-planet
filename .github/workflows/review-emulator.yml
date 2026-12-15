@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/review-emulator.yml'
       - 'scripts/review_device_smoke.py'
+      - 'scripts/review_pages.py'
       - 'android/**'
 permissions:
   contents: read
@@ -13,7 +14,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -71,7 +72,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: false
-          script: adb install android/app/build/outputs/apk/debug/app-debug.apk && python scripts/review_device_smoke.py
+          script: |
+            adb install android/app/build/outputs/apk/debug/app-debug.apk
+            python scripts/review_device_smoke.py
+            python scripts/review_pages.py --out review-evidence/pages
       - name: Analyze Perfetto wheel trace
         if: always()
         continue-on-error: true

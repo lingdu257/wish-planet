@@ -1091,7 +1091,8 @@ private fun WishPlanet() {
                             val results=data.spin.optJSONArray("history").objects()
                             if(results.isEmpty()) item { Text("暂无结算转盘记录") }
                             items(results,key={"spin-"+it.optString("match_id")}) { record ->
-                                SpinRecord(record,data.admin,canAct,::propose)
+                                SpinRecord(record, data.admin, canAct, ::propose,
+                                    previewTopic = if (reviewPreview) { outcome -> wheelResult = outcome } else null)
                             }
                         }
                         12 -> {
