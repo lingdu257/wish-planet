@@ -81,6 +81,71 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
         }
     }
 
+    fun claimFreeSpin(matchId: String) {
+        runCatching { store.claimSpin(matchId) }
+            .onSuccess { pair ->
+                state = pair.first
+                val spin = pair.second
+                val isTruth = spin.kind == SpinKinds.TRUTH
+                val labels = if (isTruth) listOf("真心话", "奖励积分") else OfflineSpinEngine.pointValues.map { "+$it 分" }
+                val index = if (isTruth) 0 else (spin.points - 1).coerceIn(0, 9)
+                val selected = if (isTruth) "真心话" else "+${spin.points} 奖励积分"
+                val detail = if (isTruth) {
+                    "本次提问方向：" + if (spin.asker == SpinAskers.ME) "你问她。" else "她问你。"
+                } else {
+                    "已发放 ${spin.credited} 分，待发放 ${spin.remainingPoints} 分。"
+                }
+                result = WheelOutcome("每局免费幸运转盘", labels, index, selected, detail)
+            }
+            .onFailure { message(it.message ?: "免费抽奖开启失败") }
+    }
+
+    fun chooseTruthQuestion(matchId: String) {
+        runCatching { store.chooseTruthQuestion(matchId) }
+            .onSuccess { pair ->
+                state = pair.first
+                val spin = pair.second
+                val questionIndex = spin.questionIndex ?: error("题目转盘没有结果")
+                val question = OfflineSpinEngine.questions[questionIndex]
+                val theme = OfflineSpinEngine.themeNames[OfflineSpinEngine.themeIndex(questionIndex)]
+                result = WheelOutcome(
+                    "真心话第二轮转盘",
+                    OfflineSpinEngine.questions,
+                    questionIndex,
+                    question,
+                    "主题：$theme"
+                )
+            }
+            .onFailure { message(it.message ?: "第二轮题目转盘失败") }
+    }
+
+    fun finishTruth(matchId: String) {
+        runCatching { store.finishTruth(matchId) }
+            .onSuccess {
+                state = it
+                message("本次互动已结束")
+            }
+            .onFailure { message(it.message ?: "结束互动失败") }
+    }
+
+    fun setDesignatedQuestion(questionIndex: Int?) {
+        runCatching { store.setDesignatedQuestion(questionIndex) }
+            .onSuccess {
+                state = it
+                message(if (questionIndex == null) "已恢复随机选题" else "下一道题已指定")
+            }
+            .onFailure { message(it.message ?: "指定题目保存失败") }
+    }
+
+    fun releaseDeferredPoints() {
+        runCatching { store.releaseDeferredSpinPoints() }
+            .onSuccess {
+                state = it
+                message("已检查奖励积分发放额度")
+            }
+            .onFailure { message(it.message ?: "领取待发放积分失败") }
+    }
+
     fun spin(wheel: WheelDefinition) {
         runCatching { store.spin(wheel.id) }
             .onSuccess { pair ->
@@ -129,12 +194,18 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
                 NavigationBarItem(
                     selected = page == 2,
                     onClick = { page = 2 },
-                    icon = { Text("账", fontWeight = FontWeight.Bold) },
-                    label = { Text("积分记录") }
+                    icon = { Text("抽", fontWeight = FontWeight.Bold) },
+                    label = { Text("幸运") }
                 )
                 NavigationBarItem(
                     selected = page == 3,
                     onClick = { page = 3 },
+                    icon = { Text("账", fontWeight = FontWeight.Bold) },
+                    label = { Text("积分记录") }
+                )
+                NavigationBarItem(
+                    selected = page == 4,
+                    onClick = { page = 4 },
                     icon = { Text("设", fontWeight = FontWeight.Bold) },
                     label = { Text("设置") }
                 )
@@ -157,7 +228,15 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
                     onDeleteWheel = { deletingWheel = it }
                 )
                 1 -> MatchPage(state) { showMatchEntry = true }
-                2 -> HistoryPage(state)
+                2 -> SpinPage(
+                    state = state,
+                    onClaim = ::claimFreeSpin,
+                    onChooseQuestion = ::chooseTruthQuestion,
+                    onFinishTruth = ::finishTruth,
+                    onSetDesignatedQuestion = ::setDesignatedQuestion,
+                    onReleaseDeferred = ::releaseDeferredPoints
+                )
+                3 -> HistoryPage(state)
                 else -> SettingsPage(
                     onExport = { exportLauncher.launch("心愿乐园离线备份.json") },
                     onImport = { importLauncher.launch(arrayOf("application/json", "text/plain")) }
@@ -231,7 +310,8 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
                         state = pair.first
                         showMatchEntry = false
                         matchResult = pair.second
-                        message("战绩结算成功，实际入账 +" + pair.second.earned + " 分")
+                        page = 2
+                        message("战绩结算成功，免费抽奖已加入幸运页面")
                     }
                     .onFailure { message(it.message ?: "战绩结算失败") }
             }
@@ -469,7 +549,7 @@ private fun SettingsPage(onExport: () -> Unit, onImport: () -> Unit) {
                 }
             }
         }
-        Text("离线版 · SQLite 数据库 · 备份格式 v3", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Text("离线版 · SQLite 数据库 · 备份格式 v4", color = Muted, style = MaterialTheme.typography.labelSmall)
     }
 }
 

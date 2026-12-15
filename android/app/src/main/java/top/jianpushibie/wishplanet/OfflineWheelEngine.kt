@@ -52,8 +52,16 @@ internal data class OfflineState(
     val wheels: List<WheelDefinition>,
     val history: List<OfflineHistoryEntry>,
     val matches: List<MatchRecord> = emptyList(),
-    val matchQuota: MatchQuotaState = MatchQuotaState()
+    val matchQuota: MatchQuotaState = MatchQuotaState(),
+    val spins: List<SpinRecord> = emptyList(),
+    val spinQuota: SpinQuotaState = SpinQuotaState(),
+    val spinRoundState: SpinRoundState = SpinRoundState()
 ) {
+    val pendingSpins: List<SpinRecord>
+        get() = spins.filter { it.state == SpinStates.PENDING }
+
+    val revealedTruthSpins: List<SpinRecord>
+        get() = spins.filter { it.kind == SpinKinds.TRUTH && it.state == SpinStates.REVEALED }
     val points: Int
         get() = (battlePoints.toLong() + rewardPoints.toLong())
             .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
