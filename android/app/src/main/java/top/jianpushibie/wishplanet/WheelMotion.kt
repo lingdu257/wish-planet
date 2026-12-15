@@ -43,19 +43,27 @@ internal fun WheelGraphic(labels:List<String>,angle:State<Float>,modifier:Modifi
             drawCircle(Color(0xFFE6D8EF),radius+8.dp.toPx(),c)
             for(i in 0 until n) drawArc(wheelColors[i%wheelColors.size],start+i*360f/n,360f/n-1.2f,true,
                 Offset(c.x-radius,c.y-radius),Size(radius*2,radius*2))
+            drawCircle(Color.White,radius*.20f,c)
+            drawCircle(Color(0xFFC9B3DB),radius*.11f,c)
+        }
+        // Keep labels upright while their positions orbit with the wheel.
+        // Only this lightweight text layer redraws during rotation; the sectors
+        // remain cached in the graphics layer above.
+        Canvas(Modifier.fillMaxSize()) {
+            val radius=size.minDimension*0.44f
+            val c=center
+            val currentAngle=angle.value
             textPaint.color=android.graphics.Color.WHITE
             textPaint.textAlign=Paint.Align.CENTER
             textPaint.textSize=(radius * if(n>16) .085f else .13f).coerceAtLeast(9f)
             textPaint.typeface=android.graphics.Typeface.DEFAULT_BOLD
             for(i in labels.indices) {
-                val a=Math.toRadians((-90f+i*360f/n).toDouble())
+                val a=Math.toRadians((-90f+i*360f/n+currentAngle).toDouble())
                 val label=if(n>16)(i+1).toString() else labels[i].take(if(n<=6)6 else 3)
                 val x=c.x+(radius*.69f*cos(a)).toFloat()
                 val y=c.y+(radius*.69f*sin(a)).toFloat()-(textPaint.ascent()+textPaint.descent())/2f
                 drawContext.canvas.nativeCanvas.drawText(label,x,y,textPaint)
             }
-            drawCircle(Color.White,radius*.20f,c)
-            drawCircle(Color(0xFFC9B3DB),radius*.11f,c)
         }
         // The fixed pointer stays outside the rotating layer.
         Canvas(Modifier.fillMaxSize()) {
