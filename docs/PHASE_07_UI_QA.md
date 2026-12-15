@@ -195,3 +195,9 @@
 - 当前CI Android 35模拟器未响应仅写入 `settings system user_rotation=1` 的旋转命令。新增 `wm user-rotation lock 1` 与实际根节点宽高断言，避免在未进入横屏时继续执行费用页/IME测试。
 - 脚本提交 `20a4045798d2b7dbb7b7ce00c30ce577256fc831`；后续必须先验证width>height，再点击费用Tab；最后锁回portrait并验证height>=width。
 - IME紧凑布局代码提交f608270已通过Kotlin编译Run 49448246728和Android开发APK构建Run 49448246702；尚无有效IME通过证据。
+
+
+### 方向断言脚本自身错误已修正（2026-12-15）
+- Run 49448947420通过APK构建/签名并执行到方向断言，但失败信息为“Cannot read emulator display bounds”。根因是UIAutomator XML的hierarchy根节点有rotation属性，而屏幕bounds在第一个子node，脚本读取了错误层级；不能据此判断wm旋转命令失败。
+- 提交 `28108d7830c07bf08ef9c060a162c5f60b56a4b5`修正为从首个node读取bounds，再以width>height断言landscape；恢复portrait时以height>=width断言。
+- 新回归将验证旋转锁是否实际生效，之后才进入费用Tab、输入框和IME专项。
