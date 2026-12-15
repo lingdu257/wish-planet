@@ -257,6 +257,11 @@ internal object OfflineSpinEngine {
         return TruthQuestionSelection(question, theme, "random")
     }
 
+    fun themeIndex(questionIndex: Int): Int {
+        require(questionIndex in questions.indices) { "题目编号无效" }
+        return questionIndex / 10
+    }
+
     fun validateRoundState(state: SpinRoundState) {
         require(state.truthQueue.size in 0 until MATCH_GROUP_SIZE) { "真心话队列长度无效" }
         require(state.askerQueue.size in 0 until ASKER_GROUP_SIZE) { "提问方向队列长度无效" }

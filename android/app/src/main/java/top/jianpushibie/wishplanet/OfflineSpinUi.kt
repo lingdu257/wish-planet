@@ -94,6 +94,36 @@ internal fun SpinPage(
             }
         }
 
+
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("待处理与最近结果", color = SpinInk, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text("${state.spins.size} 局", color = SpinMuted, style = MaterialTheme.typography.labelMedium)
+        }
+
+        val recent = state.spins.asReversed().take(40)
+        if (recent.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = SpinCard), shape = RoundedCornerShape(20.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("还没有免费抽奖", color = SpinInk, fontWeight = FontWeight.Bold)
+                    Text("完成一局战绩结算后，这里会自动出现免费转盘。", color = SpinMuted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        } else {
+            recent.forEach { spin ->
+                SpinRecordCard(
+                    record = spin,
+                    onClaim = { onClaim(spin.matchId) },
+                    onChooseQuestion = { onChooseQuestion(spin.matchId) },
+                    onFinishTruth = { onFinishTruth(spin.matchId) }
+                )
+            }
+        }
+
         Card(colors = CardDefaults.cardColors(containerColor = SpinCard), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("指定下一道题", color = SpinInk, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
@@ -143,34 +173,6 @@ internal fun SpinPage(
                         modifier = Modifier.weight(1f)
                     ) { Text("恢复随机") }
                 }
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("待处理与最近结果", color = SpinInk, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            Text("${state.spins.size} 局", color = SpinMuted, style = MaterialTheme.typography.labelMedium)
-        }
-
-        val recent = state.spins.asReversed().take(40)
-        if (recent.isEmpty()) {
-            Card(colors = CardDefaults.cardColors(containerColor = SpinCard), shape = RoundedCornerShape(20.dp)) {
-                Column(
-                    Modifier.fillMaxWidth().padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text("还没有免费抽奖", color = SpinInk, fontWeight = FontWeight.Bold)
-                    Text("完成一局战绩结算后，这里会自动出现免费转盘。", color = SpinMuted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        } else {
-            recent.forEach { spin ->
-                SpinRecordCard(
-                    record = spin,
-                    onClaim = { onClaim(spin.matchId) },
-                    onChooseQuestion = { onChooseQuestion(spin.matchId) },
-                    onFinishTruth = { onFinishTruth(spin.matchId) }
-                )
             }
         }
     }

@@ -67,6 +67,11 @@ def tap_text(label, timeout=12):
     raise AssertionError("Cannot find visible control: " + label)
 
 
+def swipe_up():
+    adb("shell", "input", "swipe", "420", "1500", "420", "560", "450")
+    time.sleep(0.4)
+
+
 def balance_from(root):
     all_nodes = nodes(root)
     for index, node in enumerate(all_nodes):
@@ -133,6 +138,7 @@ def main():
     wait_for(lambda value: "战绩结算完成" in value,
              "Manual match settlement did not complete")
     tap_text("完成")
+    swipe_up()
     lucky_page = wait_for(
         lambda value: "待处理与最近结果" in value and "本局免费抽奖" in value,
         "Per-match free spin was not created after settlement",
@@ -151,6 +157,7 @@ def main():
                 and "开启第二轮题目转盘" in value,
             "Truth result or assigned asker direction did not persist",
         )
+        swipe_up()
         tap_text("开启第二轮题目转盘")
         question_result = wait_for(
             lambda value: any(item.startswith("抽中：") for item in value)
@@ -164,6 +171,7 @@ def main():
             lambda value: selected_question in value,
             "Selected truth question was not displayed",
         )
+        swipe_up()
         tap_text("结束本次互动")
     else:
         wait_for(
@@ -178,6 +186,7 @@ def main():
         "App did not reopen after the free spin",
     )
     tap_text("幸运")
+    swipe_up()
     persisted_spin = wait_for(
         lambda value: "待处理与最近结果" in value and
             any("幸运奖励积分" in item or "真心话 · " in item for item in value),
