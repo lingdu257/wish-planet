@@ -70,7 +70,7 @@ def tap_text(label, timeout=12):
 def balance_from(root):
     all_nodes = nodes(root)
     for index, node in enumerate(all_nodes):
-        if node.get("text") == "本地积分余额":
+        if node.get("text") in ("本地积分余额", "本地可用积分总额"):
             for following in all_nodes[index + 1:index + 5]:
                 value = following.get("text", "")
                 if value.isdigit():
@@ -92,21 +92,21 @@ def main():
     wait_for(lambda value: any(item.startswith("抽中：") for item in value),
              "Weighted points wheel did not finish")
     tap_text("完成")
-    home = wait_for(lambda value: "本地积分余额" in value and "幸运积分转盘" in value,
+    home = wait_for(lambda value: "本地可用积分总额" in value and "幸运积分转盘" in value,
                     "Home did not return after the wheel")
     after = balance_from(home)
     assert after > before, "The default points wheel did not add a positive point reward"
 
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
-    reopened = wait_for(lambda value: "本地积分余额" in value and "幸运积分转盘" in value,
+    reopened = wait_for(lambda value: "本地可用积分总额" in value and "幸运积分转盘" in value,
                         "App did not reopen")
     persisted = balance_from(reopened)
     assert persisted == after, "Local points did not survive an app restart"
 
     tap_text("积分记录")
     history = wait_for(
-        lambda value: "积分记录" in value and any(item.startswith("幸运积分转盘") for item in value),
+        lambda value: "积分记录" in value and any("幸运积分转盘" in item and "奖励积分" in item for item in value),
         "Local points history did not open or contain the spin",
     )
 
