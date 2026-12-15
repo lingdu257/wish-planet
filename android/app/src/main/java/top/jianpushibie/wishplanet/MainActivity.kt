@@ -30,8 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -116,15 +120,33 @@ private class ReadApi(base: String, private val token: String) {
     }
     suspend fun load(): Snapshot = withContext(Dispatchers.IO) {
         val wallet=JSONObject(get("/wallet"))
-        Snapshot(wallet, JSONArray(get("/ledger")),
-            if(wallet.has("budget")) JSONArray(get("/admin/budget-ledger")) else JSONArray(),
-            JSONObject(get("/rules")),
-            JSONObject(get("/progress")), JSONArray(get("/orders")),
-            JSONObject(get("/game/cards")), JSONArray(get("/draws")),
-            JSONArray(get("/fees")), JSONArray(get("/refunds")), JSONArray(get("/game/plans")),
-            JSONObject(get("/game/latest-match")), JSONArray(get("/game/offers")), JSONArray(get("/game/vault")), JSONObject(get("/messages")), JSONObject(get("/spin")),
-            if(wallet.has("budget")) JSONArray(get("/admin/accounts")) else JSONArray(), JSONObject(get("/wheel/recommendations")), JSONObject(get("/growth/events?limit=100")),
-            if(wallet.has("budget")) JSONObject(get("/admin/audit?limit=100")) else JSONObject())
+        coroutineScope {
+            val gate=Semaphore(6)
+            suspend fun <T> request(block:()->T):T=gate.withPermit(block)
+            val ledger=async { request { JSONArray(get("/ledger")) } }
+            val budgetLedger=async { if(wallet.has("budget")) request { JSONArray(get("/admin/budget-ledger")) } else JSONArray() }
+            val rules=async { request { JSONObject(get("/rules")) } }
+            val progress=async { request { JSONObject(get("/progress")) } }
+            val orders=async { request { JSONArray(get("/orders")) } }
+            val cards=async { request { JSONObject(get("/game/cards")) } }
+            val draws=async { request { JSONArray(get("/draws")) } }
+            val fees=async { request { JSONArray(get("/fees")) } }
+            val refunds=async { request { JSONArray(get("/refunds")) } }
+            val plans=async { request { JSONArray(get("/game/plans")) } }
+            val latestMatch=async { request { JSONObject(get("/game/latest-match")) } }
+            val offers=async { request { JSONArray(get("/game/offers")) } }
+            val vault=async { request { JSONArray(get("/game/vault")) } }
+            val messages=async { request { JSONObject(get("/messages")) } }
+            val spin=async { request { JSONObject(get("/spin")) } }
+            val accounts=async { if(wallet.has("budget")) request { JSONArray(get("/admin/accounts")) } else JSONArray() }
+            val wheelChoices=async { request { JSONObject(get("/wheel/recommendations")) } }
+            val growth=async { request { JSONObject(get("/growth/events?limit=100")) } }
+            val adminAudit=async { if(wallet.has("budget")) request { JSONObject(get("/admin/audit?limit=100")) } else JSONObject() }
+            Snapshot(wallet,ledger.await(),budgetLedger.await(),rules.await(),progress.await(),orders.await(),
+                cards.await(),draws.await(),fees.await(),refunds.await(),plans.await(),latestMatch.await(),
+                offers.await(),vault.await(),messages.await(),spin.await(),accounts.await(),wheelChoices.await(),
+                growth.await(),adminAudit.await())
+        }
     }
 }
 
