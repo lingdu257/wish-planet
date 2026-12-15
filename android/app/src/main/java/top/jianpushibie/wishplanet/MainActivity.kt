@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.activity.ComponentActivity
@@ -24,10 +25,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +51,7 @@ import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
+import kotlin.math.roundToInt
 import javax.net.ssl.HttpsURLConnection
 
 class MainActivity : ComponentActivity() {
@@ -314,12 +323,12 @@ private fun WishPlanet() {
     var notice by remember { mutableStateOf("") }
     var wheelResult by remember { mutableStateOf<WheelOutcome?>(null) }
     fun propose(path: String, body: JSONObject, label: String) {
-        if (reviewPreview) { error = "内部预览为只读模式：该操作不会提交服务器或修改真实数据。"; return }
+        if (reviewPreview) { error = "只读预览：业务操作不可提交。"; return }
         if (!busy && pending == null && confirmation == null && wheelResult == null)
             confirmation = PendingAction(path, body.toString(), label)
     }
     fun execute(action: PendingAction) {
-        if (reviewPreview) { error = "内部预览为只读模式，不能提交业务操作。"; return }
+        if (reviewPreview) { error = "只读预览：业务操作不可提交。"; return }
         if (busy || (pending != null && pending != action)) return
         val address = base
         if (session.isBlank()) { error = "请先重新登录，原请求仍保留。"; return }
@@ -378,7 +387,7 @@ private fun WishPlanet() {
     }
     fun refresh() {
         if (reviewPreview) {
-            snapshot=demoSnapshot(previewAdmin); tab=0; error=""; notice="示例数据已重置；预览不会连接服务器。"; return
+            snapshot=demoSnapshot(previewAdmin); tab=0; error=""; notice="预览数据已重置。"; return
         }
         if (busy) return
         busy = true
@@ -478,135 +487,326 @@ private fun WishPlanet() {
         } catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){vaultError=true;initialized=true;error="无法读取本机安全登录记录，请联系管理员；不会自动覆盖原凭据。"}
     }
+    val density = LocalDensity.current
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    var headerOffsetPx by remember { mutableFloatStateOf(0f) }
+    val headerScrollConnection = remember(headerHeightPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val height = headerHeightPx.toFloat()
+                if (available.y >= 0f || height <= 0f) return Offset.Zero
+                val previous = headerOffsetPx
+                val next = (previous + available.y).coerceIn(-height, 0f)
+                headerOffsetPx = next
+                return Offset(0f, next - previous)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val height = headerHeightPx.toFloat()
+                if (available.y <= 0f || height <= 0f) return Offset.Zero
+                val previous = headerOffsetPx
+                val next = (previous + available.y).coerceIn(-height, 0f)
+                headerOffsetPx = next
+                return Offset(0f, next - previous)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                val height = headerHeightPx.toFloat()
+                val current = headerOffsetPx
+                if (height > 0f && current < 0f && current > -height) {
+                    val target = if (current <= -height * 0.45f) -height else 0f
+                    Animatable(current).animateTo(
+                        target,
+                        spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
+                    ) { headerOffsetPx = value.coerceIn(-height, 0f) }
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+    LaunchedEffect(isImeVisible, isLandscape) { headerOffsetPx = 0f }
+    LaunchedEffect(headerHeightPx) {
+        headerOffsetPx = headerOffsetPx.coerceIn(-headerHeightPx.toFloat(), 0f)
+    }
+
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(if (isImeVisible) 2.dp else if (isLandscape) 4.dp else 12.dp))
-            if (isImeVisible) {
-                Text(
-                    if(reviewPreview) "心愿乐园 · 只读预览" else "心愿乐园",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold
-                )
-            } else if (isLandscape) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            Modifier.fillMaxSize()
+                .nestedScroll(headerScrollConnection)
+                .safeDrawingPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp)
+        ) {
+            val data = snapshot
+            val canAct = !busy && pending == null && confirmation == null && wheelResult == null &&
+                (reviewPreview || session.isNotBlank())
+            val titles = data?.let { d ->
+                listOf("首页","商城","心愿","背包","订单", if (d.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘","积分流水","成长空间") +
+                    if (d.admin) listOf("管理中心") else emptyList()
+            }
+            val unread = data?.messages?.optInt("unread") ?: 0
+            val headerVisibleHeightPx = (headerHeightPx.toFloat() + headerOffsetPx)
+                .coerceIn(0f, headerHeightPx.toFloat())
+            Box(
+                Modifier.fillMaxWidth()
+                    .height(with(density) { headerVisibleHeightPx.toDp() })
+                    .clipToBounds()
+            ) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .wrapContentHeight(unbounded = true)
+                        .onSizeChanged { if (headerHeightPx != it.height) headerHeightPx = it.height }
+                        .offset { IntOffset(0, headerOffsetPx.roundToInt()) }
                 ) {
-                    Text("心愿乐园", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(
-                        if(reviewPreview) "内部只读预览 · RC16-review" else "原生安卓开发版 · RC16",
-                        color = MaterialTheme.colorScheme.secondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            } else {
-                Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    if(reviewPreview) "内部只读预览 · RC16-review" else "原生安卓开发版 · RC16",
-                    color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            Spacer(Modifier.height(if (isImeVisible) 2.dp else if (isLandscape) 4.dp else 12.dp))
-            if (reviewPreview && !isImeVisible) {
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("本地示例数据 · 只读",modifier=Modifier.weight(1f),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
-                    TextButton(onClick={previewAdmin=!previewAdmin;snapshot=demoSnapshot(previewAdmin);tab=0}) {
-                        Text(if(previewAdmin) "切换陪玩端" else "切换管理端")
+                    Spacer(Modifier.height(if (isImeVisible) 2.dp else if (isLandscape) 4.dp else 10.dp))
+                    if (isImeVisible) {
+                        Text(
+                            if (reviewPreview) "心愿乐园 · 只读预览" else "心愿乐园",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else if (isLandscape) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("心愿乐园", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (reviewPreview) "内部审核版 · RC16-review" else "原生安卓开发版 · RC16",
+                                color = MaterialTheme.colorScheme.secondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    } else {
+                        Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (reviewPreview) "内部审核版 · RC16-review" else "原生安卓开发版 · RC16",
+                            color = MaterialTheme.colorScheme.secondary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
-                }
-            }
-            if (notice.isNotBlank() && !isImeVisible) Text(notice, color = MaterialTheme.colorScheme.primary)
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-            pending?.let { action ->
-                Panel {
-                    Text("待确认操作：" + action.label, fontWeight = FontWeight.Bold)
-                    Text("仅使用原请求编号重试。")
-                    Button(onClick = { execute(action) }, enabled = !busy && session.isNotBlank()) { Text("重试原请求") }
-                    TextButton(onClick = { disconnect() }, enabled = !busy) { Text("退出登录（保留已保存的请求）") }
+                    Spacer(Modifier.height(if (isImeVisible) 2.dp else 8.dp))
+                    if (reviewPreview && !isImeVisible) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(50.dp)
+                            ) {
+                                Text(
+                                    "只读预览",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                            Text(
+                                "示例数据 · 不连接服务器",
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1
+                            )
+                            TextButton(
+                                onClick = { previewAdmin = !previewAdmin; snapshot = demoSnapshot(previewAdmin); tab = 0 },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(if (previewAdmin) "切换陪玩端" else "切换管理端")
+                            }
+                        }
+                    }
+                    if (notice.isNotBlank() && !isImeVisible &&
+                        !(reviewPreview && notice.startsWith("内部审核预览"))
+                    ) {
+                        Text(notice, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (error.isNotBlank()) {
+                        Text(
+                            if (reviewPreview && error.contains("只读")) "只读预览：业务操作不可提交。" else error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    pending?.let { action ->
+                        Panel {
+                            Text("待确认操作：" + action.label, fontWeight = FontWeight.Bold)
+                            Text("仅使用原请求编号重试。")
+                            Button(onClick = { execute(action) }, enabled = !busy && session.isNotBlank()) { Text("重试原请求") }
+                            TextButton(onClick = { disconnect() }, enabled = !busy) { Text("退出登录（保留已保存的请求）") }
+                        }
+                    }
+                    if (data != null) {
+                        if (isImeVisible) {
+                            Text(
+                                if (reviewPreview) (if (data.admin) "管理端 · 只读预览" else "陪玩端 · 只读预览")
+                                else if (data.admin) "管理端" else "陪玩端",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        } else {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (reviewPreview) (if (data.admin) "管理端" else "陪玩端")
+                                    else if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(
+                                    onClick = { refresh() },
+                                    enabled = !busy,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) { Text("刷新") }
+                                TextButton(
+                                    onClick = { disconnect() },
+                                    enabled = !busy && pending == null,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) { Text(if (reviewPreview) "重置预览" else "退出") }
+                            }
+                        }
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (!isLandscape && !isImeVisible) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = { tab = 10 },
+                                    enabled = !busy,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        if (unread > 0) "消息 · $unread 条未读" else "消息中心",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                }
+                                if (data.spin.optInt("pending") > 0) {
+                                    TextButton(
+                                        onClick = { tab = 11 },
+                                        enabled = !busy,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            "结算转盘 · " + data.spin.optInt("pending") + "次免费抽奖",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             confirmation?.let { action ->
-                AlertDialog(onDismissRequest = { confirmation = null },
-                    title = { Text("确认操作") }, text = { Text(action.label) },
+                AlertDialog(
+                    onDismissRequest = { confirmation = null },
+                    title = { Text("确认操作") },
+                    text = { Text(action.label) },
                     confirmButton = { TextButton(onClick = { execute(action) }, enabled = !busy) { Text("确认") } },
-                    dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } })
+                    dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } }
+                )
             }
-            wheelResult?.let{outcome -> WheelResultDialog(outcome){wheelResult=null} }
-            val canAct = !busy && pending == null && confirmation == null && wheelResult == null && (reviewPreview || session.isNotBlank())
-            val data = snapshot
+            wheelResult?.let { outcome -> WheelResultDialog(outcome) { wheelResult = null } }
             if (data == null) {
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Panel {
-                    Text(if(adminMode) "管理员入口" else "欢迎来到心愿乐园",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-                    val saved=account
-                    if(saved!=null) {
-                        Text(if(saved.admin) "管理员安全登录" else saved.nickname)
-                        if(!saved.admin) Text("账号："+saved.phone)
-                        if(waitingPair) Text("注册成功 · 等待管理员首次关联")
-                        else Text("已保存本机安全凭据，无需重复输入。")
-                    } else if(adminMode) {
-                        Text("管理员首次使用专属凭据，之后本机自动登录。")
-                        OutlinedTextField(token,{token=it;submitted=false},label={Text("管理员凭据")},singleLine=true,
-                            isError=submitted&&token.trim().length<32,
-                            supportingText={Text(if(submitted&&token.trim().length<32) "请输入服务器部署后生成的管理员凭据（至少32字符）" else "首次设置后自动登录")},
-                            enabled=initialized&&!busy&&!vaultError,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
-                    } else {
-                        Text("只填手机号和昵称，不发送短信。")
-                        OutlinedTextField(phone,{phone=it.take(32);submitted=false},label={Text("手机号")},singleLine=true,
-                            isError=(phone.isNotBlank()||submitted)&&!validPhone(phone),
-                            supportingText={Text(if((phone.isNotBlank()||submitted)&&!validPhone(phone)) "格式不正确：中国大陆手机号11位，其他地区请带国际区号" else "无需短信验证码")},
-                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),enabled=initialized&&!busy&&!vaultError,
-                            modifier=Modifier.fillMaxWidth())
-                        OutlinedTextField(nickname,{nickname=it.take(24);submitted=false},label={Text("昵称")},singleLine=true,
-                            isError=submitted&&nickname.trim().isEmpty(),
-                            supportingText={Text(if(submitted&&nickname.trim().isEmpty()) "请输入昵称" else "最多24个字符")},
-                            enabled=initialized&&!busy&&!vaultError,modifier=Modifier.fillMaxWidth())
-                        Text("手机号与昵称仅用于账号识别和管理员关联，不向其他用户公开。手机号未经短信验证；首次关联后自动登录。",style=MaterialTheme.typography.bodySmall)
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Panel {
+                        Text(if (adminMode) "管理员入口" else "欢迎来到心愿乐园",
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        val saved = account
+                        if (saved != null) {
+                            Text(if (saved.admin) "管理员安全登录" else saved.nickname)
+                            if (!saved.admin) Text("账号：" + saved.phone)
+                            if (waitingPair) Text("注册成功 · 等待管理员首次关联")
+                            else Text("已保存本机安全凭据，无需重复输入。")
+                        } else if (adminMode) {
+                            Text("管理员首次使用专属凭据，之后本机自动登录。")
+                            OutlinedTextField(token, { token = it; submitted = false },
+                                label = { Text("管理员凭据") }, singleLine = true,
+                                isError = submitted && token.trim().length < 32,
+                                supportingText = {
+                                    Text(if (submitted && token.trim().length < 32)
+                                        "请输入服务器部署后生成的管理员凭据（至少32字符）" else "首次设置后自动登录")
+                                },
+                                enabled = initialized && !busy && !vaultError,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth())
+                        } else {
+                            Text("只填手机号和昵称，不发送短信。")
+                            OutlinedTextField(phone, { phone = it.take(32); submitted = false },
+                                label = { Text("手机号") }, singleLine = true,
+                                isError = (phone.isNotBlank() || submitted) && !validPhone(phone),
+                                supportingText = {
+                                    Text(if ((phone.isNotBlank() || submitted) && !validPhone(phone))
+                                        "格式不正确：中国大陆手机号11位，其他地区请带国际区号" else "无需短信验证码")
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                enabled = initialized && !busy && !vaultError,
+                                modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(nickname, { nickname = it.take(24); submitted = false },
+                                label = { Text("昵称") }, singleLine = true,
+                                isError = submitted && nickname.trim().isEmpty(),
+                                supportingText = {
+                                    Text(if (submitted && nickname.trim().isEmpty()) "请输入昵称" else "最多24个字符")
+                                },
+                                enabled = initialized && !busy && !vaultError,
+                                modifier = Modifier.fillMaxWidth())
+                            Text("手机号与昵称仅用于账号识别和管理员关联，不向其他用户公开。手机号未经短信验证；首次关联后自动登录。",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        val ready = saved != null ||
+                            (if (adminMode) token.trim().length >= 32 else validPhone(phone) && nickname.trim().isNotEmpty())
+                        Button(
+                            onClick = {
+                                submitted = true
+                                if (ready) refresh()
+                                else error = if (adminMode) "请输入管理员凭据。"
+                                else if (!validPhone(phone)) "手机号格式不正确，请检查号码或国际区号。"
+                                else "请输入昵称。"
+                            },
+                            enabled = initialized && !vaultError && !busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (busy) "正在连接…" else if (waitingPair) "检查关联状态"
+                                else if (saved != null || adminMode) "登录" else "注册并登录")
+                        }
+                        if (saved == null) {
+                            TextButton(
+                                enabled = initialized && !busy && !vaultError,
+                                onClick = { adminMode = !adminMode; token = "" }
+                            ) { Text(if (adminMode) "返回普通注册" else "管理员入口") }
+                        } else if (saved.admin) {
+                            TextButton(enabled = !busy, onClick = { disconnect() }) {
+                                Text("清除本机管理员登录并重新设置")
+                            }
+                        }
+                        if (!adminMode) Text("换手机或清除应用数据后需联系管理员恢复账户。",
+                            style = MaterialTheme.typography.bodySmall)
                     }
-                    val ready=saved!=null||(if(adminMode) token.trim().length>=32 else validPhone(phone)&&nickname.trim().isNotEmpty())
-                    Button(onClick={submitted=true;if(ready)refresh() else error=if(adminMode) "请输入管理员凭据。" else if(!validPhone(phone)) "手机号格式不正确，请检查号码或国际区号。" else "请输入昵称。"},enabled=initialized&&!vaultError&&!busy,modifier=Modifier.fillMaxWidth()){
-                        Text(if(busy) "正在连接…" else if(waitingPair) "检查关联状态" else if(saved!=null||adminMode) "登录" else "注册并登录")
-                    }
-                    if(saved==null) TextButton(enabled=initialized&&!busy&&!vaultError,onClick={adminMode=!adminMode;token=""}){
-                        Text(if(adminMode) "返回普通注册" else "管理员入口")
-                    }
-                    else if(saved.admin) TextButton(enabled=!busy,onClick={disconnect()}){Text("清除本机管理员登录并重新设置")}
-                    if(!adminMode) Text("换手机或清除应用数据后需联系管理员恢复账户。",style=MaterialTheme.typography.bodySmall)
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("战绩采用手动录入，无需提交截图。真实交易以服务器确认结果为准。")
-                Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text("战绩采用手动录入，无需提交截图。真实交易以服务器确认结果为准。")
+                    Spacer(Modifier.height(12.dp))
                 }
             } else {
-                if (isImeVisible) {
-                    Text(
-                        if(reviewPreview) (if(data.admin) "管理端 · 只读预览" else "陪玩端 · 只读预览")
-                        else if(data.admin) "管理端" else "陪玩端",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if(reviewPreview) (if(data.admin) "管理端 · 示例数据" else "陪玩端 · 示例数据") else if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
-                            modifier = Modifier.weight(1f))
-                        TextButton(onClick = { refresh() }, enabled = !busy) { Text("刷新") }
-                        TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text(if(reviewPreview) "重置预览" else "退出") }
-                    }
-                }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘","积分流水","成长空间") + if(data.admin) listOf("管理中心") else emptyList()
                 if (!isImeVisible) {
                     ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
-                        titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
+                        titles.orEmpty().forEachIndexed { i, title ->
+                            Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
+                        }
                     }
                 }
-                val unread=data.messages.optInt("unread")
-                if (!isLandscape && !isImeVisible) {
-                    TextButton(onClick={tab=10},enabled=!busy) { Text(if(unread>0) "消息 · $unread 条未读" else "消息中心") }
-                    if(data.spin.optInt("pending")>0) TextButton(onClick={tab=11},enabled=!busy){Text("结算转盘 · "+data.spin.optInt("pending")+"次免费抽奖")}
-                }
-                Spacer(Modifier.height(if (isImeVisible || isLandscape) 2.dp else 8.dp))
+                Spacer(Modifier.height(if (isImeVisible || isLandscape) 2.dp else 4.dp))
                 val prizes = remember(data.rules) { data.rules.optJSONArray("prizes").objects() }
                 val prizeNames = remember(prizes) { prizes.associate { it.optString("id") to it.optString("name") } }
                 val prizeById = remember(prizes) { prizes.associateBy { it.optString("id") } }
