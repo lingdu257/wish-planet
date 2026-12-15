@@ -100,3 +100,14 @@ Run 49444427585已完成但失败于“Fee page did not open in landscape”断�
 - 同提交Android development build Run `49454357807`：后端合同检查成功、Debug APK构建成功（BUILD SUCCESSFUL in 51s）、v2签名验证通过，Artifact `16840051185`已生成。
 - 同提交独立.review APK模拟器Run `49454357798`：APK构建、.review包名及v2签名均通过；Android 35 Pixel 6模拟器交互步骤仍在运行，尚未得到最终截图/回归结论。
 - 因此目前只确认源码编译、APK构建和签名通过；转盘图层变换的模拟器可视验证仍待完成，不能宣称转盘性能已提升或达到60fps。
+
+
+## 2026-12-15｜转盘图层状态隔离与完整模拟器证据
+- Run `49454357798`（commit `9f90bf3ce2fb1ac7ab47f82a7fc618f8318b7c3b`）最终成功。Android 35 / Pixel 6 isolated .review APK交互通过：offline launch、管理/陪玩切换、商城导航、滚动、HOME恢复、横屏、费用字段IME弹出/输入1234/收起、字体1.3倍。APK包名 `top.jianpushibie.wishplanet.review`、versionName `0.16.0-dev-review`、v2签名通过。审核APK Artifact `16840111357`，SHA-256 `bbf82ea360f62080ed2e26fdc2569950cad232adc2ac32c4807ecd256a636bbe`；证据Artifact `16840310937`。
+- 已下载并逐张检查Artifact 16840310937：管理/陪玩首页、横屏、键盘打开时金额输入框可见、输入1234、键盘收起后值保留及“创建账单”可见、字体1.3倍截图均已生成。该轮没有转盘页面/转盘动画截图，因为原测试脚本没有覆盖该路径。
+- 同轮SwiftShader headless gfxinfo：role-switch 14帧/13 janky（92.86%，P50 61ms）；shop-navigation 13帧/12 janky（92.31%，P50 109ms）；shop-scroll 65帧/56 janky（86.15%，P50 73ms）；keyboard-interaction 170帧/145 janky（85.29%，P50 69ms、P90 150ms、P99 350ms）。该CI环境的UI线程/issue draw command与Missed Vsync均很高，且使用软件渲染，数据仅用于诊断，不代表真实手机性能，不可据此宣称真机60fps通过。
+- 对转盘继续做了第二轮代码审查：仅把角度Float传给graphicsLayer仍会因父层读取Animatable.value导致每帧重组。已将WheelGraphic改为接收State<Float>，在graphicsLayer lambda内部读取angle.value；WheelResultDialog使用remember(rotation){rotation.asState()}，SettlementSpinHeader与ChoiceWheelPanel传入稳定0f状态。扇区、文字和Paint绘制内容与角度更新解耦。
+- 中间提交 `7b4927389dd8709e2c952fac92d81bc2fae25371`和 `3219f755ccf566cf436e4484215eb6683e8cea45`因遗漏ChoiceWheel/SettlementSpin两个静态调用点而编译失败，日志明确为Float与State<Float>参数类型不匹配；已全部修正。最终完整调用点提交 `4d9aea2c8029389d93222a1058f65e5537dd5d51`的Kotlin compile-only Run `49455236808`成功，Android development build Run `49455236766`成功（BUILD SUCCESSFUL in 41s，v2签名通过，Artifact `16838604123`）。
+- 为真实覆盖转盘动画，在仅限 `.review` 包的只读预览页（结算转盘Tab）增加“本地转盘动画预览”按钮，直接展示合成WheelOutcome，不调用服务端、不写入账本、不发放奖励；正式包该按钮不会显示。提交 `94145c5bb57e2bd8903bb79bd91a4662e0436d53`。
+- 自动化脚本新增横向TabRow滚动定位、结算转盘动画中/结束截图、玩法转盘静态截图及wheel-animation gfxinfo采样。提交 `881f1261edcc9b60655c9ac193c6ad82f17bdd4d`初版正则转义多一层，随后提交 `5eefffc301320df82731a75a6db443c87fb35d0a`修正。当前最新模拟器回归Run `49455551301`正在运行；最终需以该Run的截图与日志确认动画路径通过，不能把之前未覆盖转盘的Run当作转盘动画验收。
+- 真机vivo PD2551/Android16仍未实测；阶段07仍92%，项目累计88.72%；未合并main、未部署、未修改生产数据库、未发布正式APK。
