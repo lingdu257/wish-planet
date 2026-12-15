@@ -188,3 +188,10 @@
 - 测试脚本提交 `53618f20cd9c334695d713dcd8b5bf9d921202eb`：键盘打开时断言“应付费用”仍可见；输入1234后断言值可见；键盘收起后断言“创建账单”可见。
 - 新回归Run 49448246754与49448274398、Kotlin编译Run 49448246728、开发APK构建Run 49448246702正在运行。
 - 阶段07仍92%；IME、真机帧率/滚动/视觉审美尚未最终验收。
+
+
+### IME回归的横屏前置条件失败（2026-12-15）
+- 两次IME紧凑布局回归Run 49448246754/49448274398均在点击费用Tab前失败，原因不是页面路由：Artifact 16837206646的06-landscape.png为1080x2400 portrait，UIAutomator XML rotation=0，导航只显示前四个Tab，所以脚本找不到“费用”。
+- 当前CI Android 35模拟器未响应仅写入 `settings system user_rotation=1` 的旋转命令。新增 `wm user-rotation lock 1` 与实际根节点宽高断言，避免在未进入横屏时继续执行费用页/IME测试。
+- 脚本提交 `20a4045798d2b7dbb7b7ce00c30ce577256fc831`；后续必须先验证width>height，再点击费用Tab；最后锁回portrait并验证height>=width。
+- IME紧凑布局代码提交f608270已通过Kotlin编译Run 49448246728和Android开发APK构建Run 49448246702；尚无有效IME通过证据。
