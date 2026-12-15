@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -288,6 +289,7 @@ private fun demoSnapshot(admin:Boolean):Snapshot {
 private fun WishPlanet() {
     val base = API_ROOT
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var token by remember { mutableStateOf("") } // administrator bootstrap only
     var phone by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf("") }
@@ -478,8 +480,14 @@ private fun WishPlanet() {
     }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(if (isLandscape) 4.dp else 12.dp))
-            if (isLandscape) {
+            Spacer(Modifier.height(if (isImeVisible) 2.dp else if (isLandscape) 4.dp else 12.dp))
+            if (isImeVisible) {
+                Text(
+                    if(reviewPreview) "心愿乐园 · 只读预览" else "心愿乐园",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold
+                )
+            } else if (isLandscape) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -500,8 +508,8 @@ private fun WishPlanet() {
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
-            Spacer(Modifier.height(if (isLandscape) 4.dp else 12.dp))
-            if (reviewPreview) {
+            Spacer(Modifier.height(if (isImeVisible) 2.dp else if (isLandscape) 4.dp else 12.dp))
+            if (reviewPreview && !isImeVisible) {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("本地示例数据 · 只读",modifier=Modifier.weight(1f),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
                     TextButton(onClick={previewAdmin=!previewAdmin;snapshot=demoSnapshot(previewAdmin);tab=0}) {
@@ -509,7 +517,7 @@ private fun WishPlanet() {
                     }
                 }
             }
-            if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
+            if (notice.isNotBlank() && !isImeVisible) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             pending?.let { action ->
                 Panel {
@@ -572,23 +580,33 @@ private fun WishPlanet() {
                 Spacer(Modifier.height(12.dp))
                 }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if(reviewPreview) (if(data.admin) "管理端 · 示例数据" else "陪玩端 · 示例数据") else if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
-                        modifier = Modifier.weight(1f))
-                    TextButton(onClick = { refresh() }, enabled = !busy) { Text("刷新") }
-                    TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text(if(reviewPreview) "重置预览" else "退出") }
+                if (isImeVisible) {
+                    Text(
+                        if(reviewPreview) (if(data.admin) "管理端 · 只读预览" else "陪玩端 · 只读预览")
+                        else if(data.admin) "管理端" else "陪玩端",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if(reviewPreview) (if(data.admin) "管理端 · 示例数据" else "陪玩端 · 示例数据") else if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
+                            modifier = Modifier.weight(1f))
+                        TextButton(onClick = { refresh() }, enabled = !busy) { Text("刷新") }
+                        TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text(if(reviewPreview) "重置预览" else "退出") }
+                    }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘","积分流水","成长空间") + if(data.admin) listOf("管理中心") else emptyList()
-                ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
-                    titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
+                if (!isImeVisible) {
+                    ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
+                        titles.forEachIndexed { i, title -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) }) }
+                    }
                 }
                 val unread=data.messages.optInt("unread")
-                if (!isLandscape) {
+                if (!isLandscape && !isImeVisible) {
                     TextButton(onClick={tab=10},enabled=!busy) { Text(if(unread>0) "消息 · $unread 条未读" else "消息中心") }
                     if(data.spin.optInt("pending")>0) TextButton(onClick={tab=11},enabled=!busy){Text("结算转盘 · "+data.spin.optInt("pending")+"次免费抽奖")}
                 }
-                Spacer(Modifier.height(if (isLandscape) 2.dp else 8.dp))
+                Spacer(Modifier.height(if (isImeVisible || isLandscape) 2.dp else 8.dp))
                 val prizes = data.rules.optJSONArray("prizes").objects()
                 AnimatedContent(
                     targetState = tab,
