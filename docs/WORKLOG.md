@@ -370,3 +370,9 @@
 - 之前仅调用 `settings put system user_rotation 1` 在本轮CI没有实际旋转设备。脚本提交 `20a4045798d2b7dbb7b7ce00c30ce577256fc831`：同时调用 `wm user-rotation lock 1`，并读取UIAutomator根bounds确认width>height后才截图和点费用Tab；测试结束锁回portrait并验证方向。
 - IME紧凑布局代码 `f6082702a48337b6f83a640af69e71051cac8f7f` 已通过Kotlin编译Run 49448246728；开发APK构建/签名Run 49448246702成功。由于前置横屏失败，IME期间字段可见性仍未验证。
 - 下一轮只在确认实际landscape后才进入费用输入与IME断言。未改业务后端/生产数据/main。
+
+
+## 2026-12-15｜修复方向断言的UIAutomator节点层级
+- Run 49448947420失败于 `assert_orientation(True)`，错误为“Cannot read emulator display bounds”。检查UIAutomator XML结构：hierarchy根节点只有rotation属性，bounds位于其第一个子node；之前脚本从root直接取bounds，故方向断言自身出错，不能判断旋转失败。
+- 提交 `28108d7830c07bf08ef9c060a162c5f60b56a4b5`，改为从第一个node取bounds，并将hierarchy rotation保留在错误诊断中。
+- 下一轮重新验证wm user-rotation lock与实际屏幕宽高，再继续费用/IME测试。
