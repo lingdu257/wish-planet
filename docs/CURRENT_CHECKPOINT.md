@@ -14,3 +14,7 @@
 - 主分支误写文件已立即删除回滚：main新增PHASE_06_ADMIN.md的提交84529c356d8d0f124c6337433e6a15840d9fe382，随后删除提交8cbf7531d0b50562a30dda7d89996c1424dbd6ff；与原main基线比较files=[]，树内容恢复，阶段06功能代码未合并main。详见WORKLOG.md。
 - 下一步：真机审核APK安装与视觉/性能验收；之后完成阶段07剩余验收，再进入阶段08。
 - 恢复工作先读 PROJECT_ROADMAP.md、PHASE_07_UI_QA.md、WORKLOG.md、OPEN_DECISIONS.md。
+
+
+## 2026-12-15｜阶段07续接：审核包交付与模拟器验收
+重新读取r2检查点，保留阶段07 92%、项目88.72%；没有重复执行阶段06或修改生产业务代码。下载Artifact 16832523646，提取APK 9,051,511 bytes，SHA-256 e20ac6281c5188d90f96644213be8137fe5f9af634605361db4b6aa251412317，与构建记录一致。上传既有Drive发布目录，文件名明确标记离线只读审核、非正式发布，文件ID 1mGGc-TpsNut2kEk8eNgWtTCdtBKUI8vj，目录回读大小一致。新增 scripts/review_device_smoke.py 和 .github/workflows/review-emulator.yml，使用API35模拟器对固定审核APK执行启动、角色切换、商城滚动、后台恢复、横屏、字体放大并保存合成示例截图/帧时间。首轮Run 49441465807在APK路径校验前失败：下载工具额外嵌套Artifact名称目录，并非APK启动错误。已设置merge-multiple:true（提交cc8f77936cb746071e0ee297618c10e86b02b023）；第二轮Run 49441617493已触发，尚未取得最终通过证据。真机帧率、IME、实际视觉和双端生产联调仍未验收。没有生成新APK、没有部署、没有修改main。
