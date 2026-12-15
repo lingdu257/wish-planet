@@ -1,0 +1,48 @@
+name: Offline review emulator QA
+on:
+  push:
+    branches:
+      - work/phase-07-ui-qa-20261215-r2
+    paths:
+      - '.github/workflows/review-emulator.yml'
+      - 'scripts/review_device_smoke.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the isolated verified review APK
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 49439896109
+          artifact-ids: 16832523646
+          path: review-apk
+      - name: Verify exact preview binary
+        run: |
+          printf '%s  %s\n' e20ac6281c5188d90f96644213be8137fe5f9af634605361db4b6aa251412317 review-apk/app-debug.apk | sha256sum -c -
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator interaction and screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          script: adb install review-apk/app-debug.apk && python scripts/review_device_smoke.py
+      - name: Upload synthetic device evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase07-offline-emulator-evidence
+          path: review-evidence/
+          if-no-files-found: warn
