@@ -15,7 +15,7 @@
 - 审核APK是Debug签名，非正式发布包；预览包使用本地示例数据，完全不连接API，所有业务提交被拦截；可安全切换管理端/陪玩端、滚动、打开菜单和输入框。
 - 不生成正式APK、不部署、不修改生产数据库、不合并main；阶段08再做正式安全审计、部署、release签名APK和回滚。
 - 主分支误写文件已立即删除回滚：main新增PHASE_06_ADMIN.md的提交84529c356d8d0f124c6337433e6a15840d9fe382，随后删除提交8cbf7531d0b50562a30dda7d89996c1424dbd6ff；与原main基线比较files=[]，树内容恢复，阶段06功能代码未合并main。详见WORKLOG.md。
-- 下一步：检查新回归是否确认IME收起、输入值保留并滚动到创建账单按钮；通过后继续横竖屏、字体放大、后台恢复和分段gfxinfo验收，再安排真机视觉/性能验收。
+- 下一步：CI横竖屏、IME、输入值保留、按钮可达、字体1.3倍及后台恢复均已通过；重点转向真实vivo PD2551/Android16的视觉、动画帧率、滚动与连续切换验收。继续审查转盘/成长空间绘制和长列表性能，不以SwiftShader数据替代真机结论。
 - 恢复工作先读 PROJECT_ROADMAP.md、PHASE_07_UI_QA.md、WORKLOG.md、OPEN_DECISIONS.md。
 
 ## 2026-12-15｜阶段07续接：审核包交付与模拟器验收
@@ -77,3 +77,13 @@ Run 49444427585已完成但失败于“Fee page did not open in landscape”断�
 - 测试脚本提交 `58ec45211444dcef27039a24cde85e556edb1693`：按Back后先留存 `09-keyboard-dismissed-before-scroll` 截图；显式断言IME隐藏、1234仍保留；若创建账单按钮不在当前视口，则使用真实scrollable bounds继续滚动，最多3次并逐次截图，再断言按钮可见。
 - 随后发现新增IME状态正则在Python raw string中多转义了一层，已提交 `dacff803e5290c9d3f888dac4d704c1dbdab81a4`修正为单层正则转义。该脚本提交触发新回归，待读取结果。
 - 当前结论：横屏主体、金额字段可见、IME弹出、IME期间输入框可见、输入1234已获模拟器截图证据；IME收起状态、输入值保留、滚动至按钮尚待下一轮确认。真机60fps仍未验收，阶段07仍92%。
+
+
+## 2026-12-15｜IME全流程模拟器回归通过（Run 49453196678）
+- 最新成功Run：`49453196678`，提交 `dacff803e5290c9d3f888dac4d704c1dbdab81a4`。步骤全部成功：从该commit构建独立.review离线APK、包名校验、APK v2签名验证、Android 35 Pixel 6模拟器交互、APK和证据Artifact上传。
+- 最终日志输出PASS：offline launch、admin/player role switch、shop navigation、scrolling、HOME resume、landscape、fee-field keyboard open/type/dismiss、font scale。
+- 审核APK Artifact：`16839421724`（ZIP 8.65MB，保留至2027-03-15）；解压后APK SHA-256：`c6741c05fea8cbabd571110b591a7b38626148886c9b2a0dbea3647418e4e163`；包名 `top.jianpushibie.wishplanet.review`，versionName `0.16.0-dev-review`，v2签名通过。证据Artifact：`16839421727`（3.32MB）。
+- Artifact 16839421727已下载复核：08-keyboard-open截图与XML确认IME弹出时金额字段在键盘上方可见；08b-keyboard-typed确认EditText text=1234；09-keyboard-dismissed-before-scroll确认按Back后键盘已收起、1234保留；09b-fee-submit-scroll-1/09-keyboard-dismissed确认继续滚动后“创建账单”可见；10-font-scale确认字体1.3倍后页面可显示。
+- 本轮还验证横屏尺寸2400×1080、UIAutomator rotation=1，横竖屏切换与后台恢复、管理/陪玩切换、商城导航和滚动均通过。模拟器成功不等于用户vivo PD2551真机验收。
+- 分段gfxinfo仍有很高janky比例（role-switch 15/16、shop-navigation 7/8、shop-scroll 54/58、keyboard-interaction 134/146）。CI使用headless SwiftShader软件渲染，且区间包含系统动画/测试操作；只能作为诊断线索，不能认定真机性能，也不能宣称60fps通过。需要真实vivo设备采样与视觉验收。
+- 本轮仅测试脚本修改，无生产业务逻辑变更；无main合并、无部署、无生产数据库修改。阶段07仍92%，项目累计88.72%；阶段08未开始。
