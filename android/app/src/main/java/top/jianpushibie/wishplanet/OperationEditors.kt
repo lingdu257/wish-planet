@@ -160,7 +160,7 @@ internal fun MatchEditor(plans: JSONArray, enabled: Boolean, propose: (String, J
         AnimatedVisibility(
             visible=advanced,
             enter=expandVertically(animationSpec=spring<IntSize>(dampingRatio=0.9f,stiffness=Spring.StiffnessMediumLow)),
-            exit=shrinkVertically(animationSpec=spring<Int>(dampingRatio=0.9f,stiffness=Spring.StiffnessMediumLow))
+            exit=shrinkVertically(animationSpec=spring<IntSize>(dampingRatio=0.9f,stiffness=Spring.StiffnessMediumLow))
         ) {
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 MatchChoice("有效救援",rescues,0..2,enabled){rescues=it}
