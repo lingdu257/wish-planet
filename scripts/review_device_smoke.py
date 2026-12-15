@@ -125,9 +125,13 @@ def set_rotation(rotation):
 
 def assert_orientation(landscape):
     root = dump()
-    bounds = re.findall(r"\d+", root.get("bounds", ""))
+    display = next(root.iter("node"), None)
+    bounds = re.findall(r"\d+", display.get("bounds", "") if display is not None else "")
     if len(bounds) != 4:
-        raise AssertionError("Cannot read emulator display bounds")
+        raise AssertionError(
+            "Cannot read emulator display bounds; hierarchy rotation="
+            + str(root.get("rotation"))
+        )
     x1, y1, x2, y2 = map(int, bounds)
     width, height = x2 - x1, y2 - y1
     assert (width > height) == landscape, (
