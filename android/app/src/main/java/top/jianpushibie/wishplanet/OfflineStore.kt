@@ -91,6 +91,62 @@ internal class OfflineStore(
     }
 
     @Synchronized
+    fun settleMatch(input: MatchInput, settledAt: Long = System.currentTimeMillis()): Pair<OfflineState, MatchRecord> {
+        MatchScoreCalculator.validate(input)
+        val record = transaction { db ->
+            val existing = readMatches(db).firstOrNull { it.input.matchId == input.matchId }
+            if (existing != null) {
+                require(existing.input == input) { "这个对局编号已经用于另一份战绩，不能重复提交不同内容" }
+                return@transaction existing
+            }
+
+            val previousStreak = readMatches(db).lastOrNull()?.breakdown?.streakAfter ?: 0
+            val breakdown = MatchScoreCalculator.calculate(input, previousStreak)
+            val (dayKey, weekKey) = MatchScoreCalculator.periodKeys(settledAt)
+            val todayEarned = sumMatchEarned(db, "day_key", dayKey)
+            val weekEarned = sumMatchEarned(db, "week_key", weekKey)
+            val totalRemaining = (Int.MAX_VALUE.toLong() - totalBalance(db)).coerceAtLeast(0L)
+            val earned = minOf(
+                breakdown.rawScore.toLong(),
+                MatchScoreCalculator.PER_MATCH_CAP.toLong(),
+                (MatchScoreCalculator.DAILY_CAP - todayEarned).coerceAtLeast(0).toLong(),
+                (MatchScoreCalculator.WEEKLY_CAP - weekEarned).coerceAtLeast(0).toLong(),
+                totalRemaining
+            ).toInt()
+
+            val capNote = if (earned < breakdown.rawScore) {
+                "原始得分" + breakdown.rawScore + "分；受单局30分、每日80分、每周400分或积分总额上限限制，实际入账" + earned + "分。"
+            } else {
+                "本局原始得分" + breakdown.rawScore + "分，实际入账" + earned + "分。"
+            }
+            changePoints(
+                db = db,
+                accountKey = WalletAccounts.BATTLE,
+                requestedDelta = earned,
+                eventType = "match_settlement",
+                wheelTitle = "战绩结算",
+                optionLabel = "第" + input.rank + "名 · 淘汰" + input.kills + " · +" + earned + "分",
+                note = capNote,
+                transactionId = input.matchId,
+                allowPartial = false,
+                createdAt = settledAt
+            )
+            val settled = MatchRecord(
+                input = input,
+                createdAt = settledAt,
+                dayKey = dayKey,
+                weekKey = weekKey,
+                streakBefore = previousStreak,
+                rawScore = breakdown.rawScore,
+                earned = earned
+            )
+            insertMatch(db, settled)
+            settled
+        }
+        return load() to record
+    }
+
+    @Synchronized
     fun saveWheel(id: String?, title: String, options: List<WheelOption>): OfflineState {
         val cleanTitle = title.trim()
         require(cleanTitle.isNotEmpty() && cleanTitle.length <= 24) { "转盘名称需为1到24个字" }
@@ -156,6 +212,7 @@ internal class OfflineStore(
         val version = root.optInt("version")
         val snapshot = when (version) {
             1 -> legacySnapshotFromJson(root.getJSONObject("state"))
+            2 -> snapshotFromJson(root.getJSONObject("state"))
             DATA_VERSION -> snapshotFromJson(root.getJSONObject("state"))
             else -> throw IllegalArgumentException("备份版本不兼容")
         }
@@ -172,7 +229,8 @@ internal class OfflineStore(
             rewardPoints = 0,
             wheels = fresh,
             ledger = emptyList(),
-            legacyHistory = emptyList()
+            legacyHistory = emptyList(),
+            matches = emptyList()
         )
         transaction { db -> replaceSnapshot(db, snapshot) }
         return load()
@@ -230,13 +288,20 @@ internal class OfflineStore(
         val battle = walletBalance(db, WalletAccounts.BATTLE)
         val reward = walletBalance(db, WalletAccounts.REWARD)
         val wheels = readWheels(db)
+        val matches = readMatches(db)
         val history = (readLedger(db).map { it.toHistory() } + readLegacyHistory(db))
             .sortedWith(compareByDescending<OfflineHistoryEntry> { it.createdAt }.thenByDescending { it.id })
+        val (todayKey, weekKey) = MatchScoreCalculator.periodKeys(System.currentTimeMillis())
+        val todayEarned = matches.filter { it.dayKey == todayKey }.sumOf { it.earned }
+        val weekEarned = matches.filter { it.weekKey == weekKey }.sumOf { it.earned }
+        val currentStreak = matches.lastOrNull()?.breakdown?.streakAfter ?: 0
         return OfflineState(
             battlePoints = battle,
             rewardPoints = reward,
             wheels = wheels,
-            history = history
+            history = history,
+            matches = matches,
+            matchQuota = MatchScoreCalculator.quotaAfter(todayEarned, weekEarned, currentStreak)
         )
     }
 
@@ -246,7 +311,8 @@ internal class OfflineStore(
             rewardPoints = walletBalance(db, WalletAccounts.REWARD),
             wheels = readWheels(db),
             ledger = readLedger(db),
-            legacyHistory = readLegacyHistory(db)
+            legacyHistory = readLegacyHistory(db),
+            matches = readMatches(db)
         )
     }
 
@@ -259,7 +325,8 @@ internal class OfflineStore(
         optionLabel: String,
         note: String,
         transactionId: String,
-        allowPartial: Boolean
+        allowPartial: Boolean,
+        createdAt: Long = System.currentTimeMillis()
     ): Int {
         WalletAccounts.requireValid(accountKey)
         val current = walletBalance(db, accountKey)
@@ -299,10 +366,87 @@ internal class OfflineStore(
                 delta = applied,
                 balanceAfter = after,
                 note = finalNote,
-                createdAt = System.currentTimeMillis()
+                createdAt = createdAt
             )
         )
         return applied
+    }
+
+    private fun sumMatchEarned(db: SQLiteDatabase, column: String, key: String): Int {
+        require(column == "day_key" || column == "week_key")
+        db.rawQuery(
+            "SELECT COALESCE(SUM(earned),0) FROM match_records WHERE " + column + "=?",
+            arrayOf(key)
+        ).use { cursor ->
+            check(cursor.moveToFirst())
+            return cursor.getInt(0)
+        }
+    }
+
+    private fun insertMatch(db: SQLiteDatabase, row: MatchRecord) {
+        val input = row.input
+        val values = ContentValues().apply {
+            put("match_id", input.matchId)
+            put("created_at", row.createdAt)
+            put("day_key", row.dayKey)
+            put("week_key", row.weekKey)
+            put("kills", input.kills)
+            put("rank", input.rank)
+            put("grenade_kills", input.grenadeKills)
+            put("squad_wipes", input.squadWipes)
+            put("rescues", input.rescues)
+            put("revenge", input.revenge)
+            put("task_points", input.taskPoints)
+            put("teamwork", if (input.teamwork) 1 else 0)
+            put("teammate_alive", if (input.teammateAlive) 1 else 0)
+            put("teammate_zero_kills_alive", if (input.teammateZeroKillsAlive) 1 else 0)
+            put("streak_before", row.streakBefore)
+            put("raw_score", row.rawScore)
+            put("earned", row.earned)
+        }
+        db.insertOrThrow("match_records", null, values)
+    }
+
+    private fun readMatches(db: SQLiteDatabase): List<MatchRecord> {
+        val rows = mutableListOf<MatchRecord>()
+        db.query(
+            "match_records",
+            arrayOf(
+                "match_id", "created_at", "day_key", "week_key", "kills", "rank",
+                "grenade_kills", "squad_wipes", "rescues", "revenge", "task_points",
+                "teamwork", "teammate_alive", "teammate_zero_kills_alive",
+                "streak_before", "raw_score", "earned"
+            ),
+            null, null, null, null, "seq ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val input = MatchInput(
+                    matchId = cursor.getString(0),
+                    kills = cursor.getInt(4),
+                    rank = cursor.getInt(5),
+                    grenadeKills = cursor.getInt(6),
+                    squadWipes = cursor.getInt(7),
+                    rescues = cursor.getInt(8),
+                    revenge = cursor.getInt(9),
+                    taskPoints = cursor.getInt(10),
+                    teamwork = cursor.getInt(11) == 1,
+                    teammateAlive = cursor.getInt(12) == 1,
+                    teammateZeroKillsAlive = cursor.getInt(13) == 1
+                )
+                rows.add(
+                    MatchRecord(
+                        input = input,
+                        createdAt = cursor.getLong(1),
+                        dayKey = cursor.getString(2),
+                        weekKey = cursor.getString(3),
+                        streakBefore = cursor.getInt(14),
+                        rawScore = cursor.getInt(15),
+                        earned = cursor.getInt(16)
+                    )
+                )
+            }
+        }
+        return rows
     }
 
     private fun walletBalance(db: SQLiteDatabase, accountKey: String): Int {
@@ -492,6 +636,9 @@ internal class OfflineStore(
     private fun replaceSnapshot(db: SQLiteDatabase, snapshot: BackupSnapshot) {
         db.execSQL("DROP TRIGGER IF EXISTS point_ledger_no_update")
         db.execSQL("DROP TRIGGER IF EXISTS point_ledger_no_delete")
+        db.execSQL("DROP TRIGGER IF EXISTS match_records_no_update")
+        db.execSQL("DROP TRIGGER IF EXISTS match_records_no_delete")
+        db.delete("match_records", null, null)
         db.delete("point_ledger", null, null)
         db.delete("legacy_history", null, null)
         db.delete("wheel_options", null, null)
@@ -501,7 +648,9 @@ internal class OfflineStore(
         snapshot.ledger.sortedBy { it.seq ?: Long.MAX_VALUE }.forEach { insertLedger(db, it) }
         snapshot.legacyHistory.forEach { insertLegacyHistory(db, it) }
         snapshot.wheels.forEach { insertWheel(db, it) }
+        snapshot.matches.forEach { insertMatch(db, it) }
         createLedgerTriggers(db)
+        createMatchTriggers(db)
     }
 
     private fun legacySnapshotFromJson(root: JSONObject): BackupSnapshot {
@@ -569,7 +718,8 @@ internal class OfflineStore(
                     createdAt = System.currentTimeMillis()
                 )
             ),
-            legacyHistory = legacyRows
+            legacyHistory = legacyRows,
+            matches = emptyList()
         )
         validateSnapshot(snapshot)
         return snapshot
@@ -617,7 +767,8 @@ internal class OfflineStore(
             rewardPoints = wallets.getInt(WalletAccounts.REWARD),
             wheels = wheels,
             ledger = ledger,
-            legacyHistory = legacy
+            legacyHistory = legacy,
+            matches = parseMatches(root.optJSONArray("matches") ?: JSONArray())
         )
         validateSnapshot(snapshot)
         return snapshot
@@ -671,6 +822,29 @@ internal class OfflineStore(
                     .put("options", options)
             )
         }
+        val matches = JSONArray()
+        snapshot.matches.forEach { row ->
+            matches.put(
+                JSONObject()
+                    .put("match_id", row.input.matchId)
+                    .put("created_at", row.createdAt)
+                    .put("day_key", row.dayKey)
+                    .put("week_key", row.weekKey)
+                    .put("kills", row.input.kills)
+                    .put("rank", row.input.rank)
+                    .put("grenade_kills", row.input.grenadeKills)
+                    .put("squad_wipes", row.input.squadWipes)
+                    .put("rescues", row.input.rescues)
+                    .put("revenge", row.input.revenge)
+                    .put("task_points", row.input.taskPoints)
+                    .put("teamwork", row.input.teamwork)
+                    .put("teammate_alive", row.input.teammateAlive)
+                    .put("teammate_zero_kills_alive", row.input.teammateZeroKillsAlive)
+                    .put("streak_before", row.streakBefore)
+                    .put("raw_score", row.rawScore)
+                    .put("earned", row.earned)
+            )
+        }
         val ledger = JSONArray()
         snapshot.ledger.forEach { row ->
             ledger.put(
@@ -707,6 +881,7 @@ internal class OfflineStore(
             .put("wheels", wheels)
             .put("ledger", ledger)
             .put("legacy_history", legacy)
+            .put("matches", matches)
     }
 
     private fun validateSnapshot(snapshot: BackupSnapshot) {
@@ -744,6 +919,67 @@ internal class OfflineStore(
         }
         require(sums.getValue(WalletAccounts.REWARD) == snapshot.rewardPoints.toLong()) {
             "奖励积分余额与流水合计不一致"
+        }
+
+        require(snapshot.matches.map { it.input.matchId }.distinct().size == snapshot.matches.size) {
+            "对局编号重复"
+        }
+        val matchLedgerRows = snapshot.ledger.filter {
+            it.accountKey == WalletAccounts.BATTLE && it.eventType == "match_settlement"
+        }
+        require(matchLedgerRows.size == snapshot.matches.size) { "战绩记录与积分流水数量不一致" }
+        val ledgerByMatch = matchLedgerRows.associateBy { it.transactionId }
+        val dailySums = mutableMapOf<String, Int>()
+        val weeklySums = mutableMapOf<String, Int>()
+        var expectedStreak = 0
+        snapshot.matches.forEach { row ->
+            MatchScoreCalculator.validate(row.input)
+            val expected = MatchScoreCalculator.calculate(row.input, expectedStreak)
+            val (expectedDay, expectedWeek) = MatchScoreCalculator.periodKeys(row.createdAt)
+            require(row.dayKey == expectedDay && row.weekKey == expectedWeek) { "对局日期或周次校验失败" }
+            require(row.streakBefore == expectedStreak) { "连胜历史链不一致" }
+            require(row.rawScore == expected.rawScore) { "对局原始得分与规则不一致" }
+            require(row.earned in 0..minOf(row.rawScore, MatchScoreCalculator.PER_MATCH_CAP)) {
+                "对局实际入账积分无效"
+            }
+            val ledgerRow = ledgerByMatch[row.input.matchId]
+                ?: throw IllegalArgumentException("对局缺少对应积分流水")
+            require(ledgerRow.delta == row.earned) { "对局入账与积分流水不一致" }
+            val daily = (dailySums[row.dayKey] ?: 0) + row.earned
+            val weekly = (weeklySums[row.weekKey] ?: 0) + row.earned
+            require(daily <= MatchScoreCalculator.DAILY_CAP) { "每日战绩积分超出上限" }
+            require(weekly <= MatchScoreCalculator.WEEKLY_CAP) { "每周战绩积分超出上限" }
+            dailySums[row.dayKey] = daily
+            weeklySums[row.weekKey] = weekly
+            expectedStreak = expected.streakAfter
+        }
+    }
+
+    private fun parseMatches(array: JSONArray): List<MatchRecord> {
+        return (0 until array.length()).map { index ->
+            val row = array.getJSONObject(index)
+            val input = MatchInput(
+                matchId = row.getString("match_id"),
+                kills = row.getInt("kills"),
+                rank = row.getInt("rank"),
+                grenadeKills = row.optInt("grenade_kills", 0),
+                squadWipes = row.optInt("squad_wipes", 0),
+                rescues = row.optInt("rescues", 0),
+                revenge = row.optInt("revenge", 0),
+                taskPoints = row.optInt("task_points", 0),
+                teamwork = row.optBoolean("teamwork", false),
+                teammateAlive = row.optBoolean("teammate_alive", false),
+                teammateZeroKillsAlive = row.optBoolean("teammate_zero_kills_alive", false)
+            )
+            MatchRecord(
+                input = input,
+                createdAt = row.getLong("created_at"),
+                dayKey = row.getString("day_key"),
+                weekKey = row.getString("week_key"),
+                streakBefore = row.getInt("streak_before"),
+                rawScore = row.getInt("raw_score"),
+                earned = row.getInt("earned")
+            )
         }
     }
 
@@ -846,7 +1082,8 @@ internal class OfflineStore(
         val rewardPoints: Int,
         val wheels: List<WheelDefinition>,
         val ledger: List<LedgerRecord>,
-        val legacyHistory: List<OfflineHistoryEntry>
+        val legacyHistory: List<OfflineHistoryEntry>,
+        val matches: List<MatchRecord>
     )
 
     private fun defaultWheels(): List<WheelDefinition> {
@@ -954,26 +1191,68 @@ internal class OfflineStore(
                 arrayOf(now)
             )
             createLedgerTriggers(db)
+            createMatchTable(db)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if (oldVersion < 1) throw SQLiteException("不支持的本地数据库版本")
+            if (oldVersion < 2) createMatchTable(db)
         }
     }
 
     private companion object {
         const val DATABASE_NAME = "wish_planet_offline.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
         const val PREFERENCES_NAME = "wish_planet_offline_v1"
         const val LEGACY_STATE_KEY = "state_v1"
         const val CORRUPT_KEY = "corrupt_state_backup"
         const val META_LEGACY_MIGRATION = "legacy_shared_preferences_migrated"
         const val BACKUP_FORMAT = "wish-planet-offline"
-        const val DATA_VERSION = 2
+        const val DATA_VERSION = 3
         const val MAX_WHEELS = 20
         const val MAX_MANUAL_CHANGE = 1_000_000
         const val MAX_BACKUP_CHARS = 20_000_000
     }
+}
+
+private fun createMatchTable(db: SQLiteDatabase) {
+    db.execSQL(
+        "CREATE TABLE IF NOT EXISTS match_records (" +
+            "seq INTEGER PRIMARY KEY AUTOINCREMENT," +
+            "match_id TEXT NOT NULL UNIQUE," +
+            "created_at INTEGER NOT NULL," +
+            "day_key TEXT NOT NULL," +
+            "week_key TEXT NOT NULL," +
+            "kills INTEGER NOT NULL CHECK(kills BETWEEN 0 AND 100)," +
+            "rank INTEGER NOT NULL CHECK(rank BETWEEN 1 AND 100)," +
+            "grenade_kills INTEGER NOT NULL CHECK(grenade_kills BETWEEN 0 AND 100)," +
+            "squad_wipes INTEGER NOT NULL CHECK(squad_wipes BETWEEN 0 AND 25)," +
+            "rescues INTEGER NOT NULL CHECK(rescues BETWEEN 0 AND 2)," +
+            "revenge INTEGER NOT NULL CHECK(revenge BETWEEN 0 AND 2)," +
+            "task_points INTEGER NOT NULL CHECK(task_points IN (0,2,3,4,5))," +
+            "teamwork INTEGER NOT NULL CHECK(teamwork IN (0,1))," +
+            "teammate_alive INTEGER NOT NULL CHECK(teammate_alive IN (0,1))," +
+            "teammate_zero_kills_alive INTEGER NOT NULL CHECK(teammate_zero_kills_alive IN (0,1))," +
+            "streak_before INTEGER NOT NULL CHECK(streak_before BETWEEN 0 AND 10)," +
+            "raw_score INTEGER NOT NULL CHECK(raw_score>=0)," +
+            "earned INTEGER NOT NULL CHECK(earned BETWEEN 0 AND 30))"
+    )
+    db.execSQL("CREATE INDEX IF NOT EXISTS match_records_day_idx ON match_records(day_key)")
+    db.execSQL("CREATE INDEX IF NOT EXISTS match_records_week_idx ON match_records(week_key)")
+    createMatchTriggers(db)
+}
+
+private fun createMatchTriggers(db: SQLiteDatabase) {
+    db.execSQL(
+        "CREATE TRIGGER IF NOT EXISTS match_records_no_update " +
+            "BEFORE UPDATE ON match_records BEGIN " +
+            "SELECT RAISE(ABORT,'战绩记录不可修改'); END"
+    )
+    db.execSQL(
+        "CREATE TRIGGER IF NOT EXISTS match_records_no_delete " +
+            "BEFORE DELETE ON match_records BEGIN " +
+            "SELECT RAISE(ABORT,'战绩记录不可删除'); END"
+    )
 }
 
 private fun createLedgerTriggers(db: SQLiteDatabase) {

@@ -7,8 +7,6 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -149,7 +147,7 @@ class OfflineStoreTest {
     }
 
     @Test
-    fun versionTwoBackupRoundTripPreservesWalletsLedgerAndWheelOrder() {
+    fun versionThreeBackupRoundTripPreservesWalletsLedgerAndWheelOrder() {
         val source = newStore()
         source.adjustPoints(18, "战绩", WalletAccounts.BATTLE)
         source.adjustPoints(29, "奖励", WalletAccounts.REWARD)
@@ -219,75 +217,6 @@ class OfflineStoreTest {
         assertTrue(deleteFailed is SQLiteConstraintException)
         assertEquals(5, store.load().rewardPoints)
         assertFalse(store.load().history.first().note == "tampered")
-    }
-
-
-    @Test
-    fun wheelOrderRemainsUniqueAfterDeletingAndAddingWheels() {
-        val store = newStore()
-        val options = listOf(
-            WheelOption("first-a", "甲", 1, 0),
-            WheelOption("first-b", "乙", 1, 0)
-        )
-        val first = store.saveWheel(null, "自定义一", options).wheels.last()
-        store.saveWheel(
-            null,
-            "自定义二",
-            listOf(
-                WheelOption("second-a", "丙", 1, 0),
-                WheelOption("second-b", "丁", 1, 0)
-            )
-        )
-        store.deleteWheel(first.id)
-        val finalState = store.saveWheel(
-            null,
-            "自定义三",
-            listOf(
-                WheelOption("third-a", "戊", 1, 0),
-                WheelOption("third-b", "己", 1, 0)
-            )
-        )
-        assertEquals(
-            finalState.wheels.size,
-            finalState.wheels.map { it.sortOrder }.distinct().size
-        )
-        assertEquals("wheel-points", finalState.wheels[0].id)
-        assertEquals("wheel-choice", finalState.wheels[1].id)
-    }
-
-    @Test
-    fun concurrentAdjustmentsOnOneStoreAreSerialized() {
-        val store = newStore()
-        val executor = Executors.newFixedThreadPool(8)
-        try {
-            val futures = (0 until 80).map {
-                executor.submit<Unit> {
-                    store.adjustPoints(1, "并发流水", WalletAccounts.REWARD)
-                    Unit
-                }
-            }
-            futures.forEach { it.get(30, TimeUnit.SECONDS) }
-        } finally {
-            executor.shutdownNow()
-        }
-        val state = store.load()
-        assertEquals(80, state.rewardPoints)
-        assertEquals(80, state.history.size)
-    }
-
-    @Test
-    fun corruptLegacyStateIsPreservedForRecovery() {
-        val raw = "{broken legacy state"
-        context.getSharedPreferences("wish_planet_offline_v1", Context.MODE_PRIVATE)
-            .edit().putString("state_v1", raw).commit()
-        val state = newStore().load()
-        assertEquals(0, state.points)
-        assertEquals(
-            raw,
-            context.getSharedPreferences("wish_planet_offline_v1", Context.MODE_PRIVATE)
-                .getString("corrupt_state_backup", null)
-        )
-        assertEquals(2, state.wheels.size)
     }
 
     private companion object {

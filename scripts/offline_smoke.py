@@ -78,6 +78,17 @@ def balance_from(root):
     raise AssertionError("Cannot read local points balance: " + " | ".join(texts(root)))
 
 
+def number_after_label(root, label):
+    all_nodes = nodes(root)
+    for index, node in enumerate(all_nodes):
+        if node.get("text") == label:
+            for following in all_nodes[index + 1:index + 6]:
+                value = following.get("text", "")
+                match = re.match(r"^\s*(\d+)", value)
+                if match:
+                    return int(match.group(1))
+    raise AssertionError("Cannot read number after " + label + ": " + " | ".join(texts(root)))
+
 def main():
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
@@ -104,10 +115,47 @@ def main():
     persisted = balance_from(reopened)
     assert persisted == after, "Local points did not survive an app restart"
 
+    tap_text("战绩")
+    wait_for(
+        lambda value: "战绩结算" in value and "录入本局战绩" in value,
+        "Manual match entry page did not open",
+    )
+    tap_text("录入本局战绩")
+    wait_for(lambda value: "手动录入战绩" in value and "有效淘汰数" in value,
+             "Manual match form did not open")
+    tap_text("有效淘汰数")
+    adb("shell", "input", "text", "20")
+    adb("shell", "input", "keyevent", "4")
+    tap_text("确认结算并保存")
+    wait_for(lambda value: "战绩结算完成" in value,
+             "Manual match settlement did not complete")
+    tap_text("完成")
+    match_page = wait_for(
+        lambda value: "最近战绩" in value and any("第1名" in item and "淘汰20" in item for item in value),
+        "Settled match record did not appear",
+    )
+    battle_points = number_after_label(match_page, "当前战绩积分")
+    assert battle_points >= 30, "Manual match settlement did not credit battle points"
+
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+    match_reopened = wait_for(
+        lambda value: "本地可用积分总额" in value and "幸运积分转盘" in value,
+        "App did not reopen after match settlement",
+    )
+    tap_text("战绩")
+    persisted_match = wait_for(
+        lambda value: "最近战绩" in value and any("第1名" in item and "淘汰20" in item for item in value),
+        "Manual match record did not survive app restart",
+    )
+    assert number_after_label(persisted_match, "当前战绩积分") == battle_points
+
     tap_text("积分记录")
     history = wait_for(
-        lambda value: "积分记录" in value and any("幸运积分转盘" in item and "奖励积分" in item for item in value),
-        "Local points history did not open or contain the spin",
+        lambda value: "积分记录" in value and
+            any("幸运积分转盘" in item and "奖励积分" in item for item in value) and
+            any("战绩结算" in item and "战绩积分" in item for item in value),
+        "Local points history did not show wheel and match settlements",
     )
 
     tap_text("设置")
@@ -117,8 +165,8 @@ def main():
     )
     assert any("无联网权限" in value for value in texts(settings)), "Offline status is not shown"
 
-    print("PASS: offline APK launched; weighted wheel spun; points and history persisted; backup controls visible.")
-    print("PASS: points before=" + str(before) + ", after spin=" + str(after) + ", after restart=" + str(persisted))
+    print("PASS: offline APK launched; weighted wheel spun; manual match settled; ledger and backup controls visible.")
+    print("PASS: reward points before=" + str(before) + ", after spin=" + str(after) + ", after restart=" + str(persisted) + ", battle points after match=" + str(battle_points))
 
 
 if __name__ == "__main__":

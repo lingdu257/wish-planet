@@ -50,7 +50,9 @@ internal data class OfflineState(
     val battlePoints: Int,
     val rewardPoints: Int,
     val wheels: List<WheelDefinition>,
-    val history: List<OfflineHistoryEntry>
+    val history: List<OfflineHistoryEntry>,
+    val matches: List<MatchRecord> = emptyList(),
+    val matchQuota: MatchQuotaState = MatchQuotaState()
 ) {
     val points: Int
         get() = (battlePoints.toLong() + rewardPoints.toLong())

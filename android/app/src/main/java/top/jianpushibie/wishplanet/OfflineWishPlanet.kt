@@ -44,6 +44,8 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
     var showAdjust by remember { mutableStateOf(false) }
     var adjustPositive by remember { mutableStateOf(true) }
     var result by remember { mutableStateOf<WheelOutcome?>(null) }
+    var showMatchEntry by remember { mutableStateOf(false) }
+    var matchResult by remember { mutableStateOf<MatchRecord?>(null) }
 
     fun message(value: String) {
         scope.launch { snackbar.showSnackbar(value) }
@@ -72,7 +74,7 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
             }
             restored.onSuccess {
                 state = it
-                message("备份恢复成功，积分和转盘已载入")
+                message("备份恢复成功，积分、转盘和战绩记录已载入")
             }.onFailure {
                 message("恢复失败：" + (it.message ?: "备份文件无效"))
             }
@@ -121,12 +123,18 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
                 NavigationBarItem(
                     selected = page == 1,
                     onClick = { page = 1 },
-                    icon = { Text("账", fontWeight = FontWeight.Bold) },
-                    label = { Text("积分记录") }
+                    icon = { Text("战", fontWeight = FontWeight.Bold) },
+                    label = { Text("战绩") }
                 )
                 NavigationBarItem(
                     selected = page == 2,
                     onClick = { page = 2 },
+                    icon = { Text("账", fontWeight = FontWeight.Bold) },
+                    label = { Text("积分记录") }
+                )
+                NavigationBarItem(
+                    selected = page == 3,
+                    onClick = { page = 3 },
                     icon = { Text("设", fontWeight = FontWeight.Bold) },
                     label = { Text("设置") }
                 )
@@ -148,7 +156,8 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
                     onEditWheel = { editingWheel = it; showEditor = true },
                     onDeleteWheel = { deletingWheel = it }
                 )
-                1 -> HistoryPage(state)
+                1 -> MatchPage(state) { showMatchEntry = true }
+                2 -> HistoryPage(state)
                 else -> SettingsPage(
                     onExport = { exportLauncher.launch("心愿乐园离线备份.json") },
                     onImport = { importLauncher.launch(arrayOf("application/json", "text/plain")) }
@@ -210,6 +219,27 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
                     .onFailure { message(it.message ?: "积分调整失败") }
             }
         )
+    }
+
+    if (showMatchEntry) {
+        MatchEntryDialog(
+            state = state,
+            onDismiss = { showMatchEntry = false },
+            onSettle = { input ->
+                runCatching { store.settleMatch(input) }
+                    .onSuccess { pair ->
+                        state = pair.first
+                        showMatchEntry = false
+                        matchResult = pair.second
+                        message("战绩结算成功，实际入账 +" + pair.second.earned + " 分")
+                    }
+                    .onFailure { message(it.message ?: "战绩结算失败") }
+            }
+        )
+    }
+
+    matchResult?.let { record ->
+        MatchResultDialog(record) { matchResult = null }
     }
 
     result?.let { outcome ->
@@ -412,7 +442,7 @@ private fun SettingsPage(onExport: () -> Unit, onImport: () -> Unit) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("数据只保存在本机", fontWeight = FontWeight.Bold, color = Ink)
                 Text(
-                    "应用不需要账号、登录、聊天或服务器。积分余额、转盘设置和历史记录均保存在手机应用数据中。",
+                    "应用不需要账号、登录、聊天或服务器。积分余额、转盘设置、战绩记录和历史流水均保存在手机应用数据中。",
                     color = Muted,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -439,7 +469,7 @@ private fun SettingsPage(onExport: () -> Unit, onImport: () -> Unit) {
                 }
             }
         }
-        Text("离线版 · SQLite 数据库 · 备份格式 v2", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Text("离线版 · SQLite 数据库 · 备份格式 v3", color = Muted, style = MaterialTheme.typography.labelSmall)
     }
 }
 
