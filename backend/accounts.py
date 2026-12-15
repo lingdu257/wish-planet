@@ -59,8 +59,9 @@ def register(app,tx,fail,now,auth,issue,audit=None):
             if not row or not hmac.compare_digest(row['device_hash'],h): fail(401,'account or device unavailable')
             return reply(c,row,response)
     @app.get('/admin/accounts')
-    def profiles(role=Depends(auth)):
+    def profiles(response:Response,role=Depends(auth)):
         if role!='admin': fail(403,'role not permitted')
+        response.headers['Cache-Control']='no-store'
         with tx() as c: return [dict(r) for r in c.execute('SELECT phone,nickname,state,created FROM account_profiles ORDER BY created DESC')]
     @app.post('/admin/accounts/activate')
     def activate(body:Phone,role=Depends(auth)):
