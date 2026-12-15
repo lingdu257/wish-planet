@@ -9,13 +9,13 @@
 - 已完成：主导航无淡入淡出的双向spring位移；列表稳定key与切页滚动重置；全局IME避让和adjustResize；战绩额外区spring展开/收起；Wheel Paint复用；最多6路并发快照加载；HTTP 403/404/405/410明确拒绝；纪念册历史惰性列表。
 - 已通过Android 35 Pixel 6模拟器只读预览冒烟测试（Run 49441617493）：APK哈希校验、安装启动、管理/陪玩角色切换、商城导航、5次滚动、HOME后台恢复、横屏、字体1.3倍均通过；证据Artifact 16833831404，包含7张模拟器截图、UI XML与gfxinfo。
 - 性能限制：该次聚合gfxinfo统计101帧、89帧janky（88.12%）、P50 65ms、P90 150ms、P99 650ms。统计跨越页面操作、截图、滚动、旋转与字体缩放，并使用CI SwiftShader模拟器；不能据此判断真实手机帧率，但绝不能标记60fps通过。已追加按操作分段采样与费用输入法测试脚本。
-- 最新UI代码提交：614e1f257e2a18c6d6ea7a4f08d2cfd80fb670a8（横屏紧凑标题、竖屏原样保留）；Kotlin编译Run 49446929707成功，Android开发APK构建/签名Run 49446929677成功。最新UI测试脚本提交：28108d7830c07bf08ef9c060a162c5f60b56a4b5，包含最大滚动容器真实bounds滑动、IME期间字段/输入值/提交按钮可见断言、wm user-rotation锁定及从UIAutomator首个node读取屏幕bounds的方向断言。当前源码模拟器回归Run 49447371188已全绿：横屏首页/费用页、动态滚动到金额字段、数字键盘弹出、输入1234、键盘收起、返回账单按钮、字体1.3倍均通过。截图复核发现键盘弹出时顶部导航仍遮住输入框，已提交IME紧凑模式修复f608270，并新增“键盘打开时字段仍可见/输入值可见/收起后按钮可见”断言53618f2；新CI 49448246754/49448274398均失败于横屏切换后未显示“费用”Tab；Artifact 16837206646的06-landscape截图/XML显示设备仍为portrait(rotation=0)，并非IME修复导致导航隐藏。脚本20a4045已调用wm user-rotation lock，但其方向断言错误地从hierarchy根节点读取bounds（bounds实际位于第一个node），因此在旋转校验本身报错。已提交28108d7改为读取首个UIAutomator node的bounds，并保留rotation诊断。
+- 最新UI代码提交：614e1f257e2a18c6d6ea7a4f08d2cfd80fb670a8（横屏紧凑标题、竖屏原样保留）；Kotlin编译Run 49446929707成功，Android开发APK构建/签名Run 49446929677成功。最新UI测试脚本提交：dacff803e5290c9d3f888dac4d704c1dbdab81a4，包含最大滚动容器真实bounds滑动、IME期间字段/输入值可见断言、IME收起后状态与输入值保留断言、必要时滚动到创建账单按钮、wm user-rotation锁定及方向断言。当前源码模拟器回归Run 49447371188已全绿：横屏首页/费用页、动态滚动到金额字段、数字键盘弹出、输入1234、键盘收起、返回账单按钮、字体1.3倍均通过。截图复核发现键盘弹出时顶部导航仍遮住输入框，已提交IME紧凑模式修复f608270，并新增“键盘打开时字段仍可见/输入值可见/收起后按钮可见”断言53618f2；新CI 49448246754/49448274398均失败于横屏切换后未显示“费用”Tab；Artifact 16837206646的06-landscape截图/XML显示设备仍为portrait(rotation=0)，并非IME修复导致导航隐藏。脚本20a4045已调用wm user-rotation lock，但其方向断言错误地从hierarchy根节点读取bounds（bounds实际位于第一个node），因此在旋转校验本身报错。已提交28108d7改为读取首个UIAutomator node的bounds，并保留rotation诊断。
 - 阶段07待完成：新一轮键盘CI结果；真机截图、实际帧率/掉帧、长列表滚动、IME遮挡、横竖屏、字体放大、后台恢复与账号切换验证。模拟器通过不能替代真机验收。
 - 阶段07仍按92%记录；项目累计：01–06合计74%，07为16%×92%=14.72%，08为0%，总计88.72%。
 - 审核APK是Debug签名，非正式发布包；预览包使用本地示例数据，完全不连接API，所有业务提交被拦截；可安全切换管理端/陪玩端、滚动、打开菜单和输入框。
 - 不生成正式APK、不部署、不修改生产数据库、不合并main；阶段08再做正式安全审计、部署、release签名APK和回滚。
 - 主分支误写文件已立即删除回滚：main新增PHASE_06_ADMIN.md的提交84529c356d8d0f124c6337433e6a15840d9fe382，随后删除提交8cbf7531d0b50562a30dda7d89996c1424dbd6ff；与原main基线比较files=[]，树内容恢复，阶段06功能代码未合并main。详见WORKLOG.md。
-- 下一步：取得Run 49447371188的费用页滚动与键盘结果；通过后继续横竖屏、字体放大、后台恢复和分段gfxinfo验收，再安排真机视觉/性能验收。
+- 下一步：检查新回归是否确认IME收起、输入值保留并滚动到创建账单按钮；通过后继续横竖屏、字体放大、后台恢复和分段gfxinfo验收，再安排真机视觉/性能验收。
 - 恢复工作先读 PROJECT_ROADMAP.md、PHASE_07_UI_QA.md、WORKLOG.md、OPEN_DECISIONS.md。
 
 ## 2026-12-15｜阶段07续接：审核包交付与模拟器验收
@@ -67,3 +67,13 @@ Run 49444427585已完成但失败于“Fee page did not open in landscape”断�
 - Run 49448947420失败于新加的方向断言，不是wm旋转命令失败：异常“Cannot read emulator display bounds”。UIAutomator XML结构中 `rotation` 在hierarchy根节点，但屏幕 `bounds` 属性在第一个子node上，之前脚本错误地从hierarchy直接取bounds。
 - 已提交 `28108d7830c07bf08ef9c060a162c5f60b56a4b5`：从第一个node读取bounds，保留hierarchy rotation字段用于诊断；继续要求横屏width>height、恢复portrait height>=width。
 - 下一轮运行将首次真正确认wm user-rotation lock是否成功，再继续费用页与IME断言。
+
+
+## 2026-12-15｜IME遮挡通过关键截图，修正键盘收起后的按钮测试
+- Run 49449576433已通过APK构建/签名、真实landscape方向断言、费用Tab、滚动到金额输入框、键盘弹出和输入1234。Evidence Artifact 16836958684已下载并检查。
+- `08-keyboard-open.png`与XML：IME已弹出，金额输入框label与输入框bounds位于键盘上方；紧凑顶栏仅保留“心愿乐园·只读预览”和“管理端·只读预览”，此前遮挡问题已由截图证明在该模拟器下修复。
+- `08b-keyboard-typed.png`与XML：输入值1234存在，字段仍在键盘上方。故键盘打开期间输入框可见与文本输入两项通过。
+- 该Run失败点为按Back后立即断言“创建账单”按钮必须出现在当前viewport。FeeIntro把说明、金额字段、金额提示、创建按钮及附加说明放在同一个Panel/LazyColumn item中；测试在金额字段可见时停止滚动，按钮仍在同一可滚动内容的后续位置。之前没有保存按Back后的截图，也未检查IME是否真的隐藏，故不能把失败归因为应用Bug。
+- 测试脚本提交 `58ec45211444dcef27039a24cde85e556edb1693`：按Back后先留存 `09-keyboard-dismissed-before-scroll` 截图；显式断言IME隐藏、1234仍保留；若创建账单按钮不在当前视口，则使用真实scrollable bounds继续滚动，最多3次并逐次截图，再断言按钮可见。
+- 随后发现新增IME状态正则在Python raw string中多转义了一层，已提交 `dacff803e5290c9d3f888dac4d704c1dbdab81a4`修正为单层正则转义。该脚本提交触发新回归，待读取结果。
+- 当前结论：横屏主体、金额字段可见、IME弹出、IME期间输入框可见、输入1234已获模拟器截图证据；IME收起状态、输入值保留、滚动至按钮尚待下一轮确认。真机60fps仍未验收，阶段07仍92%。
