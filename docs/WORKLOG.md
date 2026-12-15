@@ -433,3 +433,13 @@
 - Run 49459066474全绿：Android 35 Pixel 6模拟器通过启动、角色切换、商城、滚动、后台恢复、横屏、转盘动画/玩法轮盘、费用IME输入/收起、字体1.3倍；APK包名.review、v2签名通过。
 - APK Artifact 16842133868，SHA-256 91933bd62ddc195a5ec006ca70a587aea01ed6434e1910ff860f55270e6fea47；证据Artifact 16842437292。人工复核06b/06c截图，转盘文字正向、结果指针定位正确、静态轮盘无说明重叠。
 - SwiftShader wheel-animation gfxinfo 51帧全janky（P50 200ms/P90 500ms/P99 700ms），软件渲染与录屏影响很大，不代表真实设备；60fps仍未验收。阶段07仍92%、项目88.72%，未合并main、未部署、未修改生产数据库。
+
+
+
+## 2026-12-15｜Run #37失败定位、ANR恢复修复与Run #38全绿
+- Run #37 `49466185790`失败于模拟器交互步骤。日志出现ADB daemon短暂连接异常，随后测试未识别“切换陪玩端”；APK构建、包名与签名步骤已通过。没有证据表明应用崩溃。
+- 修改`review_device_smoke.py`：首屏改为连续三次命中才视为稳定；Pixel Launcher ANR恢复顺序调整；重启使用`am start -n ACTIVITY`；角色切换使用`tap_contains`。提交`d0844567fcae06079c5ccc70547fdb2cb127dae0`。
+- Run #38 `49466942671`全步骤成功：独立.review APK构建与签名、Android 35模拟器交互、结算转盘录屏/未录屏动画、玩法转盘、横竖屏、费用IME输入1234/收起、字体1.3倍、后台恢复、Perfetto trace分析、APK与证据上传。
+- APK Artifact `16845590925`，SHA-256 `fe0ce2c6709eebdd416c347250a41492285a53f63895e69ae12f0c6974c02ddb`；Evidence Artifact `16844274544`。均为内部离线只读review证据，非正式release。
+- 性能警报：SwiftShader gfxinfo分段janky率仍高（角色切换100%、商城导航100%、商城滚动94.55%、未录屏转盘97.5%、键盘94%）；Perfetto出现约319ms Choreographer/traversal峰值。此CI环境不代表vivo真机帧率，不可宣称60fps通过；需真机分段采样复核。
+- 当前阶段07保持92%、项目累计88.72%；未合并main、未部署、未修改生产数据库。
