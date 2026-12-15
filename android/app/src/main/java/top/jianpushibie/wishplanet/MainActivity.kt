@@ -1,6 +1,12 @@
 package top.jianpushibie.wishplanet
 
 import android.os.Bundle
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -299,7 +305,7 @@ private fun WishPlanet() {
         catch(_:Exception){vaultError=true;initialized=true;error="无法读取本机安全登录记录，请联系管理员；不会自动覆盖原凭据。"}
     }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("原生安卓开发版 · RC16", color = MaterialTheme.colorScheme.secondary)
@@ -324,7 +330,7 @@ private fun WishPlanet() {
             val canAct = !busy && pending == null && confirmation == null && wheelResult == null && session.isNotBlank()
             val data = snapshot
             if (data == null) {
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Panel {
                     Text(if(adminMode) "管理员入口" else "欢迎来到心愿乐园",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                     val saved=account
@@ -383,9 +389,24 @@ private fun WishPlanet() {
                 if(data.spin.optInt("pending")>0) TextButton(onClick={tab=11},enabled=!busy){Text("结算转盘 · "+data.spin.optInt("pending")+"次免费抽奖")}
                 Spacer(Modifier.height(8.dp))
                 val prizes = data.rules.optJSONArray("prizes").objects()
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 20.dp)) {
-                    when (tab) {
+                AnimatedContent(
+                    targetState = tab,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = {
+                        val motion = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
+                        if (targetState >= initialState) {
+                            slideInHorizontally(initialOffsetX = { it / 12 }, animationSpec = motion) togetherWith
+                                slideOutHorizontally(targetOffsetX = { -it / 12 }, animationSpec = motion)
+                        } else {
+                            slideInHorizontally(initialOffsetX = { -it / 12 }, animationSpec = motion) togetherWith
+                                slideOutHorizontally(targetOffsetX = { it / 12 }, animationSpec = motion)
+                        }
+                    },
+                    label = "wish-page-transition"
+                ) { page ->
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 20.dp)) {
+                    when (page) {
                         0 -> {
                             item {
                                 Column(Modifier.fillMaxWidth().background(
@@ -407,7 +428,7 @@ private fun WishPlanet() {
                                 Text("历史有效战绩积分 " + s.optInt("lifetime"))
                             } }
                             item { Text("成就进度", fontWeight = FontWeight.Bold) }
-                            items(data.progress.optJSONArray("achievements").objects()) { a ->
+                            items(data.progress.optJSONArray("achievements").objects(),key={it.optString("code")}) { a ->
                                 Panel { Text(a.optString("title"), fontWeight = FontWeight.Bold)
                                     Text(a.optInt("progress").toString() + " / " + a.optInt("target"))
                                     LinearProgressIndicator(progress = {
@@ -422,7 +443,7 @@ private fun WishPlanet() {
                         }
                         1 -> {
                             item { Text("全部商城奖励 · 价格及免费概率"); TextButton(onClick={tab=12}){Text("开启心愿推荐转盘")} }
-                            items(prizes) { p -> Panel {
+                            items(prizes,key={it.optString("id")}) { p -> Panel {
                                 Text(p.optString("name"), fontWeight = FontWeight.Bold)
                                 Text(p.optInt("points").toString() + " 积分")
                                 Text("免费抽中概率 " + (p.optInt("free_ppm") / 10000.0) + "%")
@@ -461,7 +482,7 @@ private fun WishPlanet() {
                         2 -> {
                             item { Text("心愿共用余额，兑换后其他进度同步减少。") }
                             if (!data.admin) item { WishEditor(prizes, canAct, ::propose); TextButton(onClick={tab=12}){Text("随机心愿推荐")} }
-                            items(data.progress.optJSONArray("wishes").objects()) { w ->
+                            items(data.progress.optJSONArray("wishes").objects(),key={it.optString("slot")}) { w ->
                                 Panel {
                                     Text(w.optJSONObject("prize")?.optString("name") ?: "心愿", fontWeight = FontWeight.Bold)
                                     LinearProgressIndicator(progress = { (w.optInt("progress") / 100f).coerceIn(0f,1f) },
@@ -470,7 +491,7 @@ private fun WishPlanet() {
                                 }
                             }
                             item { Text("幸运收藏图鉴", fontWeight = FontWeight.Bold) }
-                            items(data.progress.optJSONArray("collection").objects()) { p ->
+                            items(data.progress.optJSONArray("collection").objects(),key={it.optString("id")}) { p ->
                                 Panel { Text(p.optString("name")); Text(if (p.optBoolean("lit")) "已点亮" else "未点亮") }
                             }
                         }
@@ -478,7 +499,7 @@ private fun WishPlanet() {
                             val catalog = data.cards.optJSONArray("catalog").objects().associateBy { it.optInt("code") }
                             val rareCatalog = data.cards.optJSONArray("rare_catalog").objects().associateBy { it.optInt("code") }
                             item { Text("已获得的道具"); TextButton(onClick={tab=12}){Text("开启道具推荐转盘")} }
-                            items(data.cards.optJSONArray("inventory").objects()) { card ->
+                            items(data.cards.optJSONArray("inventory").objects(),key={it.optString("id")}) { card ->
                                 Panel { Text((catalog[card.optInt("code")] ?: rareCatalog[card.optInt("code")])?.optString("name") ?: "道具")
                                     Text(card.optString("state"))
                                     if(card.optInt("code")==30 && card.optString("state")=="owned" && !data.admin) Button(enabled=canAct,onClick={
@@ -487,7 +508,7 @@ private fun WishPlanet() {
                                     if(card.optInt("code")==15) Text("任务：淘汰 "+card.optInt("task_kills")+" · 排名≤"+card.optInt("task_rank")+" · 奖励最多 "+card.optInt("task_reward")+" 积分") }
                             }
                             item { Text("基础道具 · 23张", fontWeight = FontWeight.Bold) }
-                            items(catalog.values.toList().sortedBy { it.optInt("code") }) { card ->
+                            items(catalog.values.toList().sortedBy { it.optInt("code") },key={it.optInt("code")}) { card ->
                                     Panel {
                                         Text(card.optString("name"))
                                         Text(card.optString("effect"))
@@ -507,7 +528,7 @@ private fun WishPlanet() {
                                     }
                             }
                             item { Text("稀有道具 · 8张", fontWeight = FontWeight.Bold) }
-                            items(rareCatalog.values.toList().sortedBy{it.optInt("code")}) { card ->
+                            items(rareCatalog.values.toList().sortedBy{it.optInt("code")},key={it.optInt("code")}) { card ->
                                 Panel {
                                     Text(card.optString("rarity")+" · "+card.optString("name"),fontWeight=FontWeight.Bold)
                                     Text(card.optString("effect"))
@@ -524,7 +545,7 @@ private fun WishPlanet() {
                         4 -> {
                             val names = prizes.associate { it.optString("id") to it.optString("name") }
                             item { Text("奖励兑换与中奖订单") }
-                            items(data.orders.objects()) { order -> Panel {
+                            items(data.orders.objects(),key={it.optString("id")}) { order -> Panel {
                                 Text(names[order.optString("prize")] ?: "奖励", fontWeight = FontWeight.Bold)
                                 Text(order.optInt("points").toString() + " 积分 · " + order.optString("state"))
                                 val id = order.optString("id")
@@ -538,7 +559,7 @@ private fun WishPlanet() {
                             if (data.admin) item { MatchEditor(data.plans,canAct, ::propose) }
                             else {
                                 item { DrawEditor(prizes, data.wallet, canAct, ::propose) }
-                                items(data.draws.objects()) { draw ->
+                                items(data.draws.objects(),key={it.optString("id")}) { draw ->
                                     Panel {
                                         Text(draw.optString("kind") + " · " + draw.optString("state"))
                                         val prize = prizes.firstOrNull { it.optString("id") == draw.optString("prize") }
@@ -762,6 +783,7 @@ private fun WishPlanet() {
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
