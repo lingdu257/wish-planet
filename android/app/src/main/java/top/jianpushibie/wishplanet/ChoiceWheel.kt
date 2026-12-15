@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
@@ -45,7 +46,9 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
             }
         }
         if(options.isEmpty()) Text("当前没有可选内容")
-        else WheelGraphic(options.map{it.optString("label")},fixedWheelAngle,Modifier.fillMaxWidth().heightIn(max=230.dp))
+        else Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+            WheelGraphic(options.map{it.optString("label")},fixedWheelAngle,Modifier.size(230.dp))
+        }
         if(preset!=null) {
             Text("下一次 · 管理员指定",color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
             Text(preset.optString("label"))
