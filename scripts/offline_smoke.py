@@ -126,6 +126,9 @@ def main():
     tap_text("有效淘汰数")
     adb("shell", "input", "text", "20")
     adb("shell", "input", "keyevent", "4")
+    tap_text("最终名次")
+    adb("shell", "input", "text", "1")
+    adb("shell", "input", "keyevent", "4")
     tap_text("确认结算并保存")
     wait_for(lambda value: "战绩结算完成" in value,
              "Manual match settlement did not complete")

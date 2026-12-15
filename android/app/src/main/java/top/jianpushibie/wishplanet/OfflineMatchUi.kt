@@ -20,6 +20,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.TimeZone
 
 private val MatchInk = Color(0xFF2D2536)
 private val MatchMuted = Color(0xFF81778A)
@@ -141,7 +142,7 @@ internal fun MatchEntryDialog(
 ) {
     val matchId = remember { UUID.randomUUID().toString() }
     var killsText by rememberSaveable { mutableStateOf("") }
-    var rankText by rememberSaveable { mutableStateOf("1") }
+    var rankText by rememberSaveable { mutableStateOf("") }
     var grenadeText by rememberSaveable { mutableStateOf("0") }
     var squadWipesText by rememberSaveable { mutableStateOf("0") }
     var rescues by rememberSaveable { mutableIntStateOf(0) }
@@ -265,6 +266,7 @@ internal fun MatchEntryDialog(
                 )
                 Divider(color = Color(0xFFEAE4EF))
                 Text("实时积分预览", color = MatchInk, fontWeight = FontWeight.Bold)
+                Text("请按实际战绩填写名次；确认结算后记录不可直接修改。", color = MatchMuted, style = MaterialTheme.typography.labelSmall)
                 if (breakdown != null) {
                     Text(
                         "淘汰 +" + breakdown.killsPoints +
@@ -415,4 +417,6 @@ internal fun MatchResultDialog(
 }
 
 private fun matchTime(timestamp: Long): String =
-    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).apply {
+        timeZone = TimeZone.getTimeZone(MatchScoreCalculator.ZONE_ID)
+    }.format(Date(timestamp))
