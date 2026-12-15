@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import android.graphics.Paint
 import kotlin.math.cos
 import kotlin.math.sin
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -33,12 +33,14 @@ internal data class WheelOutcome(val labels:List<String>,val index:Int,val title
 internal fun WheelGraphic(labels:List<String>,angle:Float,modifier:Modifier=Modifier) {
     val n=labels.size.coerceAtLeast(2)
     val textPaint=remember(n){Paint(Paint.ANTI_ALIAS_FLAG)}
-    Canvas(modifier.aspectRatio(1f)) {
-        val radius=size.minDimension*0.44f
-        val c=center
-        val start=-90f-180f/n
-        drawCircle(Color(0xFFE6D8EF),radius+8.dp.toPx(),c)
-        rotate(angle,c) {
+    Box(modifier.aspectRatio(1f)) {
+        // Draw the wheel once into its own graphics layer; animation updates only
+        // the layer transform instead of rebuilding every sector and text label.
+        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = angle }) {
+            val radius=size.minDimension*0.44f
+            val c=center
+            val start=-90f-180f/n
+            drawCircle(Color(0xFFE6D8EF),radius+8.dp.toPx(),c)
             for(i in 0 until n) drawArc(wheelColors[i%wheelColors.size],start+i*360f/n,360f/n-1.2f,true,
                 Offset(c.x-radius,c.y-radius),Size(radius*2,radius*2))
             textPaint.color=android.graphics.Color.WHITE
@@ -55,13 +57,18 @@ internal fun WheelGraphic(labels:List<String>,angle:Float,modifier:Modifier=Modi
             drawCircle(Color.White,radius*.20f,c)
             drawCircle(Color(0xFFC9B3DB),radius*.11f,c)
         }
-        val p=Path().apply{
-            moveTo(c.x-10.dp.toPx(),c.y-radius-12.dp.toPx())
-            lineTo(c.x+10.dp.toPx(),c.y-radius-12.dp.toPx())
-            lineTo(c.x,c.y-radius+14.dp.toPx())
-            close()
+        // The fixed pointer stays outside the rotating layer.
+        Canvas(Modifier.fillMaxSize()) {
+            val radius=size.minDimension*0.44f
+            val c=center
+            val p=Path().apply{
+                moveTo(c.x-10.dp.toPx(),c.y-radius-12.dp.toPx())
+                lineTo(c.x+10.dp.toPx(),c.y-radius-12.dp.toPx())
+                lineTo(c.x,c.y-radius+14.dp.toPx())
+                close()
+            }
+            drawPath(p,Color(0xFF64467E))
         }
-        drawPath(p,Color(0xFF64467E))
     }
 }
 
