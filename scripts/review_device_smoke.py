@@ -284,7 +284,6 @@ def main():
     # Exercise both unified wheel surfaces and the actual result animation.
     tap_tab("结算转盘", forward=True)
     assert wait_visible_contains("本地转盘动画预览", timeout=4), "Review-only wheel preview control missing"
-    shell("dumpsys", "gfxinfo", PACKAGE, "reset")
     preview_bounds = wait_bounds_contains("本地转盘动画预览", timeout=8)
     screenshot("06-wheel-button-before")
     recorder = subprocess.Popen(
@@ -324,8 +323,19 @@ def main():
             + " | ".join(texts[:80])
         )
     assert wait_visible_contains("本地转盘预览完成", timeout=4), "Wheel animation did not complete"
-    capture_gfxinfo("wheel-animation")
     screenshot("06b-wheel-animation-complete")
+    tap("完成")
+
+    # Replay the same 2.4s animation without screenrecord or UI polling during motion.
+    perf_bounds = wait_bounds_contains("本地转盘动画预览", timeout=8)
+    shell("dumpsys", "gfxinfo", PACKAGE, "reset")
+    tap_bounds(perf_bounds)
+    time.sleep(2.8)
+    capture_gfxinfo("wheel-animation-unrecorded")
+    frame_stats = shell("dumpsys", "gfxinfo", PACKAGE, "framestats")
+    (OUT / "gfxinfo-wheel-animation-framestats.txt").write_text(frame_stats, encoding="utf-8")
+    assert wait_visible_contains("本地转盘预览完成", timeout=2), "Unrecorded wheel animation did not complete"
+    screenshot("06d-wheel-animation-unrecorded")
     tap("完成")
 
     tap_tab("玩法转盘", forward=True)
@@ -409,7 +419,7 @@ def main():
     )
     print(
         "PASS: offline launch, role switch, shop navigation, scrolling, resume, "
-        "landscape, wheel animation and choice wheel, fee-field keyboard open/type/dismiss, and font scale. "
+        "landscape, recorded and unrecorded wheel animation, choice wheel, fee-field keyboard open/type/dismiss, and font scale. "
         "Emulator gfxinfo is diagnostic only; physical-device FPS and visual "
         "acceptance remain separate."
     )

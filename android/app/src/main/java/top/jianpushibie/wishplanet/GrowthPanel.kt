@@ -30,11 +30,15 @@ internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
     val level = honor.optInt("level",1).coerceIn(1,10)
     val lifetime = stats.optInt("lifetime")
     val next = honor.optInt("next",12000)
-    val wishes = progress.optJSONArray("wishes").growthRows()
-    val achievements = progress.optJSONArray("achievements").growthRows()
-    val collection = progress.optJSONArray("collection").growthRows()
-    val prizeNames = collection.associate { it.optString("id") to it.optString("name") }
-    val history = growth.optJSONArray("events").growthRows()
+    val wishes = remember(progress) { progress.optJSONArray("wishes").growthRows() }
+    val achievements = remember(progress) { progress.optJSONArray("achievements").growthRows() }
+    val collection = remember(progress) { progress.optJSONArray("collection").growthRows() }
+    val prizeNames = remember(collection) { collection.associate { it.optString("id") to it.optString("name") } }
+    val history = remember(growth) { growth.optJSONArray("events").growthRows() }
+    val unlockedAchievements = remember(achievements) {
+        achievements.filter { it.optInt("progress")>=it.optInt("target") }.take(8)
+    }
+    val litCollectionCount = remember(collection) { collection.count { it.optBoolean("lit") } }
 
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("成长空间",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
@@ -92,7 +96,7 @@ internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
                                 Card(colors=CardDefaults.cardColors(containerColor=Color.White)) {
                                     Column(Modifier.padding(12.dp)) {
                                         Text(label,style=MaterialTheme.typography.bodySmall)
-                                        Text(when(i){0->"LV."+level;1->achievements.count{it.optInt("progress")>=it.optInt("target")}.toString();else->collection.count{it.optBoolean("lit")}.toString()},fontWeight=FontWeight.Bold)
+                                        Text(when(i){0->"LV."+level;1->unlockedAchievements.size.toString();else->litCollectionCount.toString()},fontWeight=FontWeight.Bold)
                                     }
                                 }
                             }
@@ -113,10 +117,10 @@ internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
                     }
                 }
                 Text("已解锁成就",fontWeight=FontWeight.Bold)
-                achievements.filter{it.optInt("progress")>=it.optInt("target")}.take(8).forEach {
+                unlockedAchievements.forEach {
                     Text("✦ "+it.optString("title"),style=MaterialTheme.typography.bodySmall)
                 }
-                Text("已点亮图鉴："+collection.count{it.optBoolean("lit")}+" / "+collection.size,style=MaterialTheme.typography.bodySmall)
+                Text("已点亮图鉴："+litCollectionCount+" / "+collection.size,style=MaterialTheme.typography.bodySmall)
             }
             else -> {
                 Text("纪念册 · 最近"+history.size+"条记录",fontWeight=FontWeight.Bold)

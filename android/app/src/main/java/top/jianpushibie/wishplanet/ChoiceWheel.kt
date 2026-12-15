@@ -21,17 +21,18 @@ internal fun choiceTitle(kind:String):String=when(kind){
 internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,enabled:Boolean,
                              goTo:(Int)->Unit,propose:(String,JSONObject,String)->Unit,allowAdminPreset:Boolean=true) {
     val fixedWheelAngle=remember { mutableFloatStateOf(0f) }
-    val categories=feed.optJSONArray("categories").choiceRows()
+    val categories=remember(feed){feed.optJSONArray("categories").choiceRows()}
     var kind by remember{mutableStateOf("gift")}
-    val category=categories.firstOrNull{it.optString("kind")==kind}
-    val options=category?.optJSONArray("options").choiceRows()
+    val category=remember(categories,kind){categories.firstOrNull{it.optString("kind")==kind}}
+    val options=remember(category){category?.optJSONArray("options").choiceRows()?:emptyList()}
+    val wheelLabels=remember(options){options.map{it.optString("label")}}
     val preset=category?.optJSONObject("preset")
     val presetInvalid=category?.optBoolean("preset_invalid")?:false
     val last=category?.optJSONObject("latest")
     var selected by remember(kind){mutableStateOf("")}
     var open by remember(kind){mutableStateOf(false)}
     var categoryOpen by remember{mutableStateOf(false)}
-    val selectedRow=options.firstOrNull{it.optString("value")==selected}
+    val selectedRow=remember(options,selected){options.firstOrNull{it.optString("value")==selected}}
     Panel {
         Text("百变玩法转盘",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
         Text("抽取推荐内容，再确认使用。")
@@ -47,7 +48,7 @@ internal fun ChoiceWheelPanel(feed:JSONObject,admin:Boolean,hasOpenPlan:Boolean,
         }
         if(options.isEmpty()) Text("当前没有可选内容")
         else Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-            WheelGraphic(options.map{it.optString("label")},fixedWheelAngle,Modifier.size(230.dp))
+            WheelGraphic(wheelLabels,fixedWheelAngle,Modifier.size(230.dp))
         }
         if(preset!=null) {
             Text("下一次 · 管理员指定",color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)

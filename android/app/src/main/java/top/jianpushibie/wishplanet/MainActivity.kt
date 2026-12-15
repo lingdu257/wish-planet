@@ -607,7 +607,24 @@ private fun WishPlanet() {
                     if(data.spin.optInt("pending")>0) TextButton(onClick={tab=11},enabled=!busy){Text("结算转盘 · "+data.spin.optInt("pending")+"次免费抽奖")}
                 }
                 Spacer(Modifier.height(if (isImeVisible || isLandscape) 2.dp else 8.dp))
-                val prizes = data.rules.optJSONArray("prizes").objects()
+                val prizes = remember(data.rules) { data.rules.optJSONArray("prizes").objects() }
+                val prizeNames = remember(prizes) { prizes.associate { it.optString("id") to it.optString("name") } }
+                val prizeById = remember(prizes) { prizes.associateBy { it.optString("id") } }
+                val inventory = remember(data.cards) { data.cards.optJSONArray("inventory").objects() }
+                val ownedCoupons = remember(inventory) {
+                    inventory.filter { it.optInt("code") in listOf(14,29,31) && it.optString("state")=="owned" }
+                        .distinctBy { it.optInt("code") }
+                }
+                val catalogRows = remember(data.cards) {
+                    data.cards.optJSONArray("catalog").objects().sortedBy { it.optInt("code") }
+                }
+                val rareCatalogRows = remember(data.cards) {
+                    data.cards.optJSONArray("rare_catalog").objects().sortedBy { it.optInt("code") }
+                }
+                val catalog = remember(catalogRows) { catalogRows.associateBy { it.optInt("code") } }
+                val rareCatalog = remember(rareCatalogRows) { rareCatalogRows.associateBy { it.optInt("code") } }
+                val planRows = remember(data.plans) { data.plans.objects() }
+                val hasOpenPlanCached = remember(planRows) { planRows.any { it.optString("state")=="open" } }
                 AnimatedContent(
                     targetState = tab,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -669,7 +686,7 @@ private fun WishPlanet() {
                                 if (!data.admin) {
                                     val reward = data.wallet.optInt("battle") + data.wallet.optInt("promo")
                                     val price = p.optInt("points")
-                                    val coupons = data.cards.optJSONArray("inventory").objects().filter { it.optInt("code") in listOf(14,29,31) && it.optString("state")=="owned" }.distinctBy{it.optInt("code")}
+                                    val coupons = ownedCoupons
                                     coupons.forEach { coupon ->
                                         val couponName=when(coupon.optInt("code")){29->"心愿折扣券";31->"终极心愿券";else->"商城优惠卡"}
                                         val discount=when(coupon.optInt("code")){29->minOf(price/5,60);31->minOf(price,100);else->minOf(price/10,30)}
@@ -715,10 +732,8 @@ private fun WishPlanet() {
                             }
                         }
                         3 -> {
-                            val catalog = data.cards.optJSONArray("catalog").objects().associateBy { it.optInt("code") }
-                            val rareCatalog = data.cards.optJSONArray("rare_catalog").objects().associateBy { it.optInt("code") }
                             item { Text("已获得的道具"); TextButton(onClick={tab=12}){Text("开启道具推荐转盘")} }
-                            items(data.cards.optJSONArray("inventory").objects(),key={it.optString("id")}) { card ->
+                            items(inventory,key={it.optString("id")}) { card ->
                                 Panel { Text((catalog[card.optInt("code")] ?: rareCatalog[card.optInt("code")])?.optString("name") ?: "道具")
                                     Text(card.optString("state"))
                                     if(card.optInt("code")==30 && card.optString("state")=="owned" && !data.admin) Button(enabled=canAct,onClick={
@@ -727,7 +742,7 @@ private fun WishPlanet() {
                                     if(card.optInt("code")==15) Text("任务：淘汰 "+card.optInt("task_kills")+" · 排名≤"+card.optInt("task_rank")+" · 奖励最多 "+card.optInt("task_reward")+" 积分") }
                             }
                             item { Text("基础道具 · 23张", fontWeight = FontWeight.Bold) }
-                            items(catalog.values.toList().sortedBy { it.optInt("code") },key={it.optInt("code")}) { card ->
+                            items(catalogRows,key={it.optInt("code")}) { card ->
                                     Panel {
                                         Text(card.optString("name"))
                                         Text(card.optString("effect"))
@@ -747,7 +762,7 @@ private fun WishPlanet() {
                                     }
                             }
                             item { Text("稀有道具 · 8张", fontWeight = FontWeight.Bold) }
-                            items(rareCatalog.values.toList().sortedBy{it.optInt("code")},key={it.optInt("code")}) { card ->
+                            items(rareCatalogRows,key={it.optInt("code")}) { card ->
                                 Panel {
                                     Text(card.optString("rarity")+" · "+card.optString("name"),fontWeight=FontWeight.Bold)
                                     Text(card.optString("effect"))
@@ -762,7 +777,7 @@ private fun WishPlanet() {
                             }
                         }
                         4 -> {
-                            val names = prizes.associate { it.optString("id") to it.optString("name") }
+                            val names = prizeNames
                             item { Text("奖励兑换与中奖订单") }
                             items(data.orders.objects(),key={it.optString("id")}) { order -> Panel {
                                 Text(names[order.optString("prize")] ?: "奖励", fontWeight = FontWeight.Bold)
@@ -781,7 +796,7 @@ private fun WishPlanet() {
                                 items(data.draws.objects(),key={it.optString("id")}) { draw ->
                                     Panel {
                                         Text(draw.optString("kind") + " · " + draw.optString("state"))
-                                        val prize = prizes.firstOrNull { it.optString("id") == draw.optString("prize") }
+                                        val prize = prizeById[draw.optString("prize")]
                                         Text(prize?.optString("name") ?: "未抽中奖励")
                                         if (draw.optString("state") == "offer") {
                                             val id = draw.optString("id")
@@ -810,7 +825,7 @@ private fun WishPlanet() {
                         7 -> {
                             item { GamePlanEditor(data.admin,data.cards,data.plans,data.rules,canAct,::propose); TextButton(onClick={tab=12}){Text("开启契约或道具推荐转盘")} }
                             item { RewardTaskPanel(data.admin,data.cards,data.plans,data.offers,data.rules,canAct,::propose) }
-                            items(data.plans.objects(),key={"plan-"+it.optString("match_id")}) { plan ->
+                            items(planRows,key={"plan-"+it.optString("match_id")}) { plan ->
                                 GamePlanRecord(plan,canAct,::propose)
                             }
                         }
@@ -823,7 +838,7 @@ private fun WishPlanet() {
                             }
                         }
                         9 -> {
-                            val hasOpenPlan=data.plans.objects().any { it.optString("state")=="open" }
+                            val hasOpenPlan=hasOpenPlanCached
                             item { Text("虚拟藏宝阁 · 自愿收藏",fontWeight=FontWeight.Bold); TextButton(onClick={tab=12}){Text("收藏推荐转盘")} }
                             if(data.vault.length()==0) item { Text("暂无虚拟收藏凭证") }
                             items(data.vault.objects(),key={"vault-"+it.optString("id")}) { entry ->
@@ -880,7 +895,7 @@ private fun WishPlanet() {
                             }
                         }
                         12 -> {
-                            item { ChoiceWheelPanel(data.wheelChoices,data.admin,data.plans.objects().any{it.optString("state")=="open"},canAct,{tab=it},::propose,allowAdminPreset=!data.admin) }
+                            item { ChoiceWheelPanel(data.wheelChoices,data.admin,hasOpenPlanCached,canAct,{tab=it},::propose,allowAdminPreset=!data.admin) }
                         }
                         13 -> {
                             item { Text("积分流水 · 最近200笔",fontWeight=FontWeight.Bold) }
@@ -950,7 +965,7 @@ private fun WishPlanet() {
                                 item { Text("管理员控制中心",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold) }
                                 item { Text("下一次玩法与真心话指定统一在此管理；每次保存、取消或账户关联均需二次确认并留痕。",style=MaterialTheme.typography.bodySmall) }
                                 item { SettlementSpinHeader(data.spin,true,canAct,::propose,showAdminControls=true) }
-                                item { ChoiceWheelPanel(data.wheelChoices,true,data.plans.objects().any{it.optString("state")=="open"},canAct,{tab=it},::propose,allowAdminPreset=true) }
+                                item { ChoiceWheelPanel(data.wheelChoices,true,hasOpenPlanCached,canAct,{tab=it},::propose,allowAdminPreset=true) }
                                 val profiles=data.accounts.objects()
                                 val bound=profiles.any{it.optString("state")=="active"}
                                 item { Panel {

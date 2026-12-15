@@ -33,6 +33,24 @@ internal data class WheelOutcome(val labels:List<String>,val index:Int,val title
 internal fun WheelGraphic(labels:List<String>,angle:State<Float>,modifier:Modifier=Modifier) {
     val n=labels.size.coerceAtLeast(2)
     val textPaint=remember(n){Paint(Paint.ANTI_ALIAS_FLAG)}
+    val labelCos=remember(n) {
+        FloatArray(n) { index ->
+            val radians=Math.toRadians((-90f+index*360f/n).toDouble())
+            cos(radians).toFloat()
+        }
+    }
+    val labelSin=remember(n) {
+        FloatArray(n) { index ->
+            val radians=Math.toRadians((-90f+index*360f/n).toDouble())
+            sin(radians).toFloat()
+        }
+    }
+    val displayLabels=remember(labels) {
+        labels.mapIndexed { index,label ->
+            if(labels.size>16) (index+1).toString()
+            else label.take(if(labels.size<=6) 6 else 3)
+        }
+    }
     Box(modifier.aspectRatio(1f)) {
         // Draw the wheel once into its own graphics layer; animation updates only
         // the layer transform instead of rebuilding every sector and text label.
@@ -52,17 +70,20 @@ internal fun WheelGraphic(labels:List<String>,angle:State<Float>,modifier:Modifi
         Canvas(Modifier.fillMaxSize()) {
             val radius=size.minDimension*0.44f
             val c=center
-            val currentAngle=angle.value
+            val radians=Math.toRadians(angle.value.toDouble())
+            val rotationCos=cos(radians).toFloat()
+            val rotationSin=sin(radians).toFloat()
             textPaint.color=android.graphics.Color.WHITE
             textPaint.textAlign=Paint.Align.CENTER
             textPaint.textSize=(radius * if(n>16) .085f else .13f).coerceAtLeast(9f)
             textPaint.typeface=android.graphics.Typeface.DEFAULT_BOLD
-            for(i in labels.indices) {
-                val a=Math.toRadians((-90f+i*360f/n+currentAngle).toDouble())
-                val label=if(n>16)(i+1).toString() else labels[i].take(if(n<=6)6 else 3)
-                val x=c.x+(radius*.69f*cos(a)).toFloat()
-                val y=c.y+(radius*.69f*sin(a)).toFloat()-(textPaint.ascent()+textPaint.descent())/2f
-                drawContext.canvas.nativeCanvas.drawText(label,x,y,textPaint)
+            val textOffset=-(textPaint.ascent()+textPaint.descent())/2f
+            for(i in displayLabels.indices) {
+                val baseX=labelCos[i]
+                val baseY=labelSin[i]
+                val x=c.x+radius*.69f*(baseX*rotationCos-baseY*rotationSin)
+                val y=c.y+radius*.69f*(baseX*rotationSin+baseY*rotationCos)+textOffset
+                drawContext.canvas.nativeCanvas.drawText(displayLabels[i],x,y,textPaint)
             }
         }
         // The fixed pointer stays outside the rotating layer.
