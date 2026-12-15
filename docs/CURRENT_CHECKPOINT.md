@@ -134,3 +134,13 @@ Run 49444427585已完成但失败于“Fee page did not open in landscape”断�
 - 模拟器截图复核：06b-wheel-animation-complete.png显示结果“积分 +3”正对固定指针、文字正向可读；06c-choice-wheel.png显示230dp居中布局与下方说明无重叠。此前中间Run 49458266605的录屏Artifact 16840892853已抽帧确认动画中轮盘确实旋转且文字正向；该Run仅因测试脚本误用Element.write保存XML而失败，应用动画本身正常。最终Run 49459066474已修正为ET.ElementTree.write并全绿；其新录屏文件捕获时机落在弹窗打开前，不把该MP4当作动画证明，动画终态截图与“本地转盘预览完成”断言作为最终Run证据。
 - 性能边界：最终CI SwiftShader wheel-animation采样51帧、51 janky、P50 200ms、P90 500ms、P99 700ms；本轮还叠加屏幕录制，且为headless软件渲染，不能据此推断vivo真机帧率，也不能宣称60fps通过。此前无屏幕录制采样同样显示较高jank。必须保留真机实测。
 - 阶段07保持92%、项目累计88.72%；阶段07.6仍需真实设备视觉/帧率/滚动/IME/横竖屏/字体/后台恢复验收。未合并main、未部署、未修改生产数据库、未发布正式APK。
+
+## 2026-12-15｜阶段07 Run #37/#38 ANR恢复与转盘专项复测
+- 当前分支HEAD：`d0844567fcae06079c5ccc70547fdb2cb127dae0`（`test: stabilize app launch after repeated Pixel Launcher ANR`）。Run #37 `49466185790`失败于模拟器交互阶段，日志显示ADB短暂连接失败，随后首屏控件“切换陪玩端”未被识别；APK构建、.review包名与v2签名检查均成功。该失败不构成应用崩溃证据。
+- 修复提交 `d0844567fcae06079c5ccc70547fdb2cb127dae0`：首页控件连续3次检测后才确认启动；ANR恢复动作顺序调整；通过`am start -n`重新启动目标Activity；角色切换改用包含文本匹配。
+- Run #38 `49466942671`成功，HEAD即上述提交。所有步骤通过：当前commit构建独立离线.review APK、包名与v2签名校验、Android 35 Pixel 6模拟器启动/交互、转盘录屏与未录屏动画、玩法转盘、横竖屏、费用IME输入1234/收起、字体1.3倍、后台恢复；Perfetto trace已捕获并完成基础SQL分析。
+- APK Artifact `16845590925`，SHA-256 `fe0ce2c6709eebdd416c347250a41492285a53f63895e69ae12f0c6974c02ddb`（ZIP内`review-apk-sha256.txt`）；Evidence Artifact `16844274544`。两者均保留至2027-03-15。包名仍为`top.jianpushibie.wishplanet.review`，versionName `0.16.0-dev-review`，本地示例数据、无API请求、业务写入拦截；仅供内部视觉验收，不是正式发布APK。
+- Evidence复核：管理/陪玩首页、商城、滚动、横屏、结算转盘结果、玩法转盘、键盘打开/输入1234/收起、字体1.3倍截图均存在。转盘录屏文件已在Artifact中。模拟器通过不能替代vivo PD2551/Android16真机验收。
+- 最新CI headless SwiftShader gfxinfo：角色切换14/14 janky；商城导航13/13；商城滚动52/55；未录屏转盘39/40；键盘交互235/250。Perfetto Top app slices出现约319ms的`Choreographer#doFrame`/`traversal`峰值。该环境为软件渲染并受自动化/录屏/系统调度影响，不能等同真机帧率；但也不能宣称60fps通过。需在真实vivo设备分段复测，必要时再按真实设备trace定位。
+- 阶段07仍92%，项目累计88.72%；阶段07.6真机视觉、真实帧率/掉帧、长列表滚动、IME、横竖屏、字体、后台恢复仍待用户设备验收。无main合并、无生产部署、无生产数据库修改、无正式release APK。
+- 下一步：将此独立.review APK安装到vivo PD2551，仅做页面浏览、角色/Tab切换、滚动、转盘本地预览、键盘与方向/字体检查；不执行任何真实业务提交。收集真实设备截图与帧率后，才决定是否做针对性UI/绘制优化。
