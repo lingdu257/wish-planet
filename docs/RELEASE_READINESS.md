@@ -14,7 +14,7 @@
 
 ## 发布候选与现场前置条件
 
-- `ops/deploy-rc16.sh` 用于**全新安装**。它逐文件检查固定后端提交和 SHA-256，已补入成长模块。若服务器上存在同名服务、数据、账号或 nginx 路由，先核实实际版本及改造范围。对现有安装执行升级需要单独方案。
+- `ops/deploy-rc16.sh` 用于**全新安装**。它逐文件检查固定后端提交和 SHA-256，已补入成长模块。后端 CI 提供 backend-candidate.tar.gz、源提交和校验和。在解压目录运行 `bash ops/deploy-rc16.sh --verify-source .` 可离线逐项复核。获批后向安装脚本传入已校验的本地源码目录，服务器无需获取私有 GitHub 凭据。若服务器上存在同名服务、数据、账号或 nginx 路由，先核实实际版本及改造范围。对现有安装执行升级需要单独方案。
 - Android 构建使用 JDK 17、Gradle 8.9、平台 35 和 build-tools 35.0.0。开发 CI 编译审核包及未签名 release 变体；审核包标识带 `.review`。正式包标识为 `top.jianpushibie.wishplanet`。记录发布 Git SHA、APK 版本、APK SHA-256 和签名证书 SHA-256，再与上一个正式版本比对版本号、包名与证书。
 - 真机验收通过后，以同一 SHA 重建 release。正式签名在获批的受控签名环境中按顺序执行 zipalign、apksigner sign、apksigner verify --verbose --print-certs，密钥由发布负责人保管。验证最终 APK 的清单、哈希、覆盖安装、API 26 和目标设备兼容性。
 - 服务现场核查网关证书链、域名、路由与现有站点，运行用户、磁盘、端口和目录权限。核对历史安装和实际库路径，记录当前后端与 nginx 配置摘要。生产验收期间只进行健康、鉴权及只读查询。

@@ -12,6 +12,7 @@ on:
       - 'backend/**'
       - 'tests/**'
       - 'scripts/rehearse_migration.py'
+      - 'ops/deploy-rc16.sh'
       - 'requirements-dev.txt'
       - '.github/workflows/backend-check.yml'
   workflow_dispatch:
@@ -30,6 +31,15 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q --junitxml=backend-tests.xml
       - run: python scripts/rehearse_migration.py > migration-report.json
+      - name: Verify fresh-install source bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n ops/deploy-rc16.sh
+          bash ops/deploy-rc16.sh --verify-source .
+          git archive -o backend-candidate.tar.gz HEAD backend requirements.txt ops/deploy-rc16.sh
+          sha256sum backend-candidate.tar.gz > backend-candidate.sha256
+          git rev-parse HEAD > backend-source-sha.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -37,3 +47,6 @@ jobs:
           path: |
             backend-tests.xml
             migration-report.json
+            backend-candidate.tar.gz
+            backend-candidate.sha256
+            backend-source-sha.txt
