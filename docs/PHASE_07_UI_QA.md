@@ -283,3 +283,13 @@
 - 新审核APK Artifact `16849755145`，SHA-256 `60bfa90a1da34d4048f642cf1a358329a46083aade7527076a8052c35a3549f3`，包名 `top.jianpushibie.wishplanet.review`，versionCode 16，versionName `0.16.0-dev-review`；证据Artifact `16847794976`。仍为离线只读示例包，不连接服务器，不提交真实业务。
 - CI headless SwiftShader帧统计仍显示较高jank（角色切换94.74%、商城导航85.71%、商城滚动91.67%、转盘92.98%、键盘83.96%），Perfetto存在约247ms Choreographer/traversal峰值。该环境为软件渲染和模拟器，不代表vivo真机帧率；不能宣称60fps通过。需真机复测。
 - 当前分支HEAD已继续到 `f3fd64dd55f77d3dbd26df5dfa40f703b389c568`（仅将自动化手势距离调整为完整折叠动作；Run #41复测仍在执行）。阶段07维持92%、项目累计88.72%；真机视觉/60fps/滚动/IME/方向/字体/后台恢复仍待vivo PD2551验收。未合并main、未部署、未改生产数据库、未发布正式release APK。
+
+## 2026-12-15｜Run #41最终复测通过与Codex交接基线
+- 最新代码/测试基线：Run #41 `49474426206`，head `f3fd64dd55f77d3dbd26df5dfa40f703b389c568`；GitHub Actions结论success，所有步骤完成。该Run之后分支只追加了检查点/工作日志/阶段文档，不改变APK所含Android源码与测试脚本。
+- 当前分支HEAD（含本次文档修订前）：`c5a766625c4a03a000ad936f56535cbdcec074cf`。当前Android UI修复提交仍为 `099d8483470c92a4bc02d459806501bda46fdd9a`，折叠测试脚本最新提交 `f3fd64dd55f77d3dbd26df5dfa40f703b389c568`。
+- Run #41完成：Gradle `BUILD SUCCESSFUL in 57s`；包名 `top.jianpushibie.wishplanet.review`、versionCode 16、versionName `0.16.0-dev-review`；APK v2签名验证成功；模拟器交互PASS（离线启动、管理/陪玩切换、商城导航、滚动、HOME恢复、横屏、录制/未录制转盘动画、玩法转盘、费用输入框IME弹出/输入/收起、字体放大）。Run日志明确说明gfxinfo仅诊断，真机FPS和视觉验收仍单独处理。
+- 最新审核APK Artifact：`16849396229`；ZIP digest `sha256:902698deaa59578cb065bd5158027c6de30934c866b35f0cffec64efd7f0d767`；ZIP内APK SHA-256 `94d4bc8f60198cceec7a8cee78312f8c1a96c045c6885dd7c74d446192f17242`；APK文件9,084,279 bytes。证据Artifact：`16849401209`，共56个文件，包含截图、UIAutomator XML、Perfetto trace及gfxinfo分段报告。Run URL：https://github.com/lingdu257/wish-planet/actions/runs/49474426206。
+- 05b/05c截图确认：首页测试页顶部展开时显示完整，向上滚动后标题/预览/操作行全部收起、TabRow仍固定。注意：当前自动化折叠断言是在“首页”Tab验证，尚未针对用户原截图中的“结算转盘”页及“真心话·老板提问”卡片做专门布局/审美验收；Codex接手后必须补这项页面级验证，不能把首页通用折叠测试等同于目标页视觉验收。
+- 最新SwiftShader CI分段性能诊断（仅软件渲染模拟器，绝非真机FPS）：角色切换12帧/11 janky（91.67%，P50 61ms/P90 300ms/P99 400ms）；商城导航10/10（100%，P50 150ms）；商城滚动48帧/47 janky（97.92%，P50 133ms/P90 150ms/P99 400ms）；未录制转盘42帧/41 janky（97.62%，P50 125ms/P90 300ms/P99 450ms）；键盘交互273帧/252 janky（92.31%，P50 93ms/P90 200ms/P99 400ms）；录制转盘31帧/30 janky（96.77%，P50 150ms/P90 250ms/P99 350ms）。这些数字受headless SwiftShader、自动化输入、录屏、系统动画和CI资源影响；既不能当作真实设备帧率，也不能隐瞒其诊断异常。必须在vivo PD2551/Android16真机重新测量并按trace定位。
+- 仍未完成：真实vivo设备视觉审美验收、60fps/掉帧、长列表滚动、连续Tab切换与动画、目标“结算转盘+真心话”页排版、IME、横竖屏、字体放大、后台恢复及真实双端联调。阶段07保持92%，项目累计88.72%，阶段08为0%。
+- 安全边界继续有效：不合并main、不部署、不改生产数据库、不生成正式release APK；审核包为独立.review包、本地示例数据、离线只读，不能用作正式发布包。所有随机结果、概率、积分、预算、奖励和订单必须由服务端决定，客户端动画仅展示服务器结果。
