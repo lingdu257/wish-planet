@@ -87,3 +87,9 @@ Run 49444427585已完成但失败于“Fee page did not open in landscape”断�
 - 本轮还验证横屏尺寸2400×1080、UIAutomator rotation=1，横竖屏切换与后台恢复、管理/陪玩切换、商城导航和滚动均通过。模拟器成功不等于用户vivo PD2551真机验收。
 - 分段gfxinfo仍有很高janky比例（role-switch 15/16、shop-navigation 7/8、shop-scroll 54/58、keyboard-interaction 134/146）。CI使用headless SwiftShader软件渲染，且区间包含系统动画/测试操作；只能作为诊断线索，不能认定真机性能，也不能宣称60fps通过。需要真实vivo设备采样与视觉验收。
 - 本轮仅测试脚本修改，无生产业务逻辑变更；无main合并、无部署、无生产数据库修改。阶段07仍92%，项目累计88.72%；阶段08未开始。
+
+
+## 2026-12-15｜转盘绘制层缓存优化（待CI验证）
+- 修改 `WheelMotion.kt`，提交 `9f90bf3ce2fb1ac7ab47f82a7fc618f8318b7c3b`：将转盘扇区、文字、中心圆盘放在独立Canvas graphicsLayer内，只更新rotationZ图层变换；固定指针独立绘制，不随转盘旋转。目标是避免每个动画帧重新绘制全部扇区与文字；服务端结果、角度、奖项索引和概率均未改变。
+- 新触发CI：Kotlin compile Run `49454357835`、Android development build/后端合同检查 Run `49454357807`、当前commit独立.review APK模拟器回归 Run `49454357798`。等待编译、签名和模拟器截图结果；在结果通过前不标记优化验收完成。
+- 此项不构成60fps结论；CI SwiftShader性能指标仅诊断，最终仍需vivo PD2551/Android16真机帧率与视觉验收。
