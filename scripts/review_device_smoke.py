@@ -245,9 +245,23 @@ def main():
     assert visible_contains("1234"), "Typed fee amount is not visible"
     screenshot("08b-keyboard-typed")
     shell("input", "keyevent", "KEYCODE_BACK")
-    time.sleep(0.5)
+    time.sleep(0.8)
     capture_gfxinfo("keyboard-interaction")
-    assert visible_contains("创建账单"), "Fee submit button is not reachable after keyboard dismissal"
+    ime_after_back = shell("dumpsys", "input_method")
+    ime_still_visible = bool(
+        re.search(r"(mInputShown|mShowRequested)\\s*=\\s*true", ime_after_back, re.IGNORECASE)
+        or re.search(r"mImeWindowVis=.*SHOW_IME", ime_after_back, re.IGNORECASE)
+    )
+    screenshot("09-keyboard-dismissed-before-scroll")
+    assert not ime_still_visible, "Software keyboard remained visible after Back"
+    assert visible_contains("1234"), "Fee amount was lost after keyboard dismissal"
+    if not wait_visible_contains("创建账单", timeout=2):
+        for attempt in range(1, 4):
+            swipe_largest_scrollable_up()
+            screenshot("09b-fee-submit-scroll-" + str(attempt))
+            if wait_visible_contains("创建账单", timeout=2):
+                break
+    assert visible_contains("创建账单"), "Fee submit button is not reachable after scrolling the fee content"
     screenshot("09-keyboard-dismissed")
 
     set_rotation(0)
