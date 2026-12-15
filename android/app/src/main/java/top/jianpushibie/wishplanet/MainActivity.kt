@@ -300,16 +300,20 @@ private fun WishPlanet() {
     var tab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
+    val reviewPreview = context.packageName.endsWith(".review")
+    var previewAdmin by remember { mutableStateOf(true) }
     val accountVault=remember(context){AccountVault(context)}
     var pending by remember { mutableStateOf<PendingAction?>(null) }
     var confirmation by remember { mutableStateOf<PendingAction?>(null) }
     var notice by remember { mutableStateOf("") }
     var wheelResult by remember { mutableStateOf<WheelOutcome?>(null) }
     fun propose(path: String, body: JSONObject, label: String) {
+        if (reviewPreview) { error = "内部预览为只读模式：该操作不会提交服务器或修改真实数据。"; return }
         if (!busy && pending == null && confirmation == null && wheelResult == null)
             confirmation = PendingAction(path, body.toString(), label)
     }
     fun execute(action: PendingAction) {
+        if (reviewPreview) { error = "内部预览为只读模式，不能提交业务操作。"; return }
         if (busy || (pending != null && pending != action)) return
         val address = base
         if (session.isBlank()) { error = "请先重新登录，原请求仍保留。"; return }
@@ -367,6 +371,9 @@ private fun WishPlanet() {
         }
     }
     fun refresh() {
+        if (reviewPreview) {
+            snapshot=demoSnapshot(previewAdmin); tab=0; error=""; notice="示例数据已重置；预览不会连接服务器。"; return
+        }
         if (busy) return
         busy = true
         error = ""
@@ -427,6 +434,7 @@ private fun WishPlanet() {
         }
     }
     fun disconnect() {
+        if(reviewPreview) { snapshot=demoSnapshot(previewAdmin); tab=0; return }
         if(busy) return
         val address=base
         val active=session
@@ -449,6 +457,12 @@ private fun WishPlanet() {
         }
     }
     LaunchedEffect(Unit) {
+        if(reviewPreview) {
+            snapshot=demoSnapshot(previewAdmin)
+            initialized=true
+            notice="内部审核预览 · 示例数据 · 不连接服务器 · 业务提交已禁用"
+            return@LaunchedEffect
+        }
         try {
             val saved=withContext(Dispatchers.IO){accountVault.read()}
             account=saved
@@ -462,8 +476,16 @@ private fun WishPlanet() {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(12.dp))
             Text("心愿乐园", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("原生安卓开发版 · RC16", color = MaterialTheme.colorScheme.secondary)
+            Text(if(reviewPreview) "内部只读预览 · RC16-review" else "原生安卓开发版 · RC16", color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(12.dp))
+            if (reviewPreview) {
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text("本地示例数据 · 只读",modifier=Modifier.weight(1f),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+                    TextButton(onClick={previewAdmin=!previewAdmin;snapshot=demoSnapshot(previewAdmin);tab=0}) {
+                        Text(if(previewAdmin) "切换陪玩端" else "切换管理端")
+                    }
+                }
+            }
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             pending?.let { action ->
@@ -481,7 +503,7 @@ private fun WishPlanet() {
                     dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } })
             }
             wheelResult?.let{outcome -> WheelResultDialog(outcome){wheelResult=null} }
-            val canAct = !busy && pending == null && confirmation == null && wheelResult == null && session.isNotBlank()
+            val canAct = !busy && pending == null && confirmation == null && wheelResult == null && (reviewPreview || session.isNotBlank())
             val data = snapshot
             if (data == null) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -528,10 +550,10 @@ private fun WishPlanet() {
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
+                    Text(if(reviewPreview) (if(data.admin) "管理端 · 示例数据" else "陪玩端 · 示例数据") else if (data.admin) "管理端 · 服务器权限" else "陪玩端 · 服务器权限",
                         modifier = Modifier.weight(1f))
                     TextButton(onClick = { refresh() }, enabled = !busy) { Text("刷新") }
-                    TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text("退出") }
+                    TextButton(onClick = { disconnect() }, enabled = !busy && pending == null) { Text(if(reviewPreview) "重置预览" else "退出") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val titles = listOf("首页","商城","心愿","背包","订单", if (data.admin) "战绩" else "抽奖","费用","计划","挑战","藏宝阁","消息","结算转盘","玩法转盘","积分流水","成长空间") + if(data.admin) listOf("管理中心") else emptyList()
