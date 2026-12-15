@@ -128,6 +128,15 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
             .onFailure { message(it.message ?: "结束互动失败") }
     }
 
+    fun skipTruth(matchId: String) {
+        runCatching { store.skipTruth(matchId) }
+            .onSuccess {
+                state = it
+                message("本次真心话已免费跳过，没有扣除积分")
+            }
+            .onFailure { message(it.message ?: "免费跳过失败") }
+    }
+
     fun setDesignatedQuestion(questionIndex: Int?) {
         runCatching { store.setDesignatedQuestion(questionIndex) }
             .onSuccess {
@@ -233,6 +242,7 @@ internal fun OfflineWishPlanet(store: OfflineStore) {
                     onClaim = ::claimFreeSpin,
                     onChooseQuestion = ::chooseTruthQuestion,
                     onFinishTruth = ::finishTruth,
+                    onSkipTruth = ::skipTruth,
                     onSetDesignatedQuestion = ::setDesignatedQuestion,
                     onReleaseDeferred = ::releaseDeferredPoints
                 )
