@@ -363,3 +363,10 @@
 - review_device_smoke.py提交 `53618f20cd9c334695d713dcd8b5bf9d921202eb`：增加IME打开时输入框仍可见、文本输入后数值可见、键盘收起后创建账单按钮可见的强断言。
 - Run 49448246728（Kotlin编译）、49448246702（APK构建）、49448246754和49448274398（模拟器回归）运行中。
 - 未修改后端、生产数据库或main；阶段07仍92%。
+
+
+## 2026-12-15｜横屏回归脚本的旋转前置条件修复
+- Run 49448246754与49448274398均失败于 `Missing visible control: 费用`。检查Artifact 16837206646后发现06-landscape截图实际仍是portrait 1080x2400，UIAutomator rotation=0，费用Tab在横向TabRow滚动区之外。故不是业务Tab或IME代码故障。
+- 之前仅调用 `settings put system user_rotation 1` 在本轮CI没有实际旋转设备。脚本提交 `20a4045798d2b7dbb7b7ce00c30ce577256fc831`：同时调用 `wm user-rotation lock 1`，并读取UIAutomator根bounds确认width>height后才截图和点费用Tab；测试结束锁回portrait并验证方向。
+- IME紧凑布局代码 `f6082702a48337b6f83a640af69e71051cac8f7f` 已通过Kotlin编译Run 49448246728；开发APK构建/签名Run 49448246702成功。由于前置横屏失败，IME期间字段可见性仍未验证。
+- 下一轮只在确认实际landscape后才进入费用输入与IME断言。未改业务后端/生产数据/main。
