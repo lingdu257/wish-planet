@@ -2,7 +2,7 @@
 2026-12-15：阶段01–06全部完成；阶段07进行中92%；项目累计88.72%。
 - 当前工作分支：work/phase-07-ui-qa-20261215-r2
 - 阶段07基线：阶段06检查点 ceeeb9356abef8410fec531c580bbc948e3cf238。
-- 阶段07最近主要代码提交：8ead88c01d15f3ee455245ffa44c4af2965c0189；之后仅追加隔离审核构建、CI与测试脚本/文档。
+- 当前分支HEAD：77aa154bd1c8541de92cb22a027a17ab9be20997；最新转盘UI源码提交：WheelMotion 24763eec6e0ff52f6eaafa17c820b510b877af70、ChoiceWheel e9893931f9fe2b95e5c755f1f67b3c827b2bf298、SettlementSpin fbae56b7636e3f9bfacc07884b12dfbd2bf8a509；最新回归脚本提交：77aa154bd1c8541de92cb22a027a17ab9be20997。
 - Android Kotlin compile-only：BUILD SUCCESSFUL in 21s（Run 49437956073）；只编译源码，无正式APK。
 - 后端回归：156 passed、1 warning（Run 49437227726）；阶段07未修改后端业务规则。
 - 第一版审核APK（Artifact 16833300283）未隔离、连接现有API，已标记作废，禁止安装。最新安全只读预览APK：Run 49439896109，Artifact ID 16832523646；applicationId独立追加.review，应用名“心愿乐园·只读预览”，本地示例数据，不登录、不联网、不写入任何业务数据；Debug APK BUILD SUCCESSFUL in 36s，apksigner v2验证通过；SHA-256 `e20ac6281c5188d90f96644213be8137fe5f9af634605361db4b6aa251412317`；ZIP约8.65MB，2027-03-15到期。
@@ -124,3 +124,13 @@ Run 49444427585已完成但失败于“Fee page did not open in landscape”断�
 - 失败断言为“转盘旋转中”未在3秒内被UIAutomator捕获。该文字是动画期间的短暂状态，按钮点击helper还固定等待0.8秒，UI dump可能在2.4秒动画结束后才读到文本；因此该失败不足以证明弹窗未打开或动画代码有Bug。
 - 已将测试改为快速点击并检查整个动画周期持续存在的弹窗标题“幸运转盘”，立即截图，再等待最终结果“本地转盘预览完成”；新增tap_fast并修正其bounds正则。提交 `db0f1d1d0bf8d04c02f73a955eca414aef35be77`及正则修正 `4d6dcaaf6bcaece77ee4952e173e149d52aaf78d`。
 - Run `49456721619`为正则修正前的中间提交回归；最新包含正则修正的Run `49456747553`待确认转盘动画弹窗、完成状态、静态玩法转盘截图与gfxinfo结果。
+
+
+## 2026-12-15｜转盘文字方向/尺寸修复与模拟器专项回归通过
+- 转盘文字倒置已修复：WheelMotion.kt将扇区/中心圆盘留在旋转graphicsLayer，文字独立绘制为轻量Canvas层；文字坐标随当前转角移动，但字形保持屏幕正向；固定指针独立于旋转层。角度状态继续由State<Float>提供，graphicsLayer读取旋转值，避免把角度提升为父层每帧重组。
+- 两处静态转盘布局已修复：ChoiceWheel.kt与SettlementSpin.kt均将WheelGraphic放入居中容器，限制为230dp正方形，避免轮盘过宽导致下方说明与转盘相互挤压。模拟器截图06c显示玩法转盘居中、说明位于轮盘下方，无重叠。
+- 最终回归Run 49459066474（HEAD 77aa154bd1c8541de92cb22a027a17ab9be20997）全步骤成功：独立.review APK构建、包名与v2签名校验、Android 35 / Pixel 6模拟器启动、管理/陪玩切换、商城导航、列表滚动、HOME恢复、横屏、结算转盘动画完成、玩法转盘显示、费用键盘弹出/输入1234/收起、字体1.3倍。CI日志明确输出PASS。
+- APK：Artifact 16842133868；包名 top.jianpushibie.wishplanet.review；versionCode 16；versionName 0.16.0-dev-review；APK大小9,067,895 bytes；SHA-256 91933bd62ddc195a5ec006ca70a587aea01ed6434e1910ff860f55270e6fea47；V2签名验证通过；Artifact ZIP有效期至2027-03-15。该包仍为Debug签名的离线只读预览，不是正式发布包。
+- 模拟器截图复核：06b-wheel-animation-complete.png显示结果“积分 +3”正对固定指针、文字正向可读；06c-choice-wheel.png显示230dp居中布局与下方说明无重叠。此前中间Run 49458266605的录屏Artifact 16840892853已抽帧确认动画中轮盘确实旋转且文字正向；该Run仅因测试脚本误用Element.write保存XML而失败，应用动画本身正常。最终Run 49459066474已修正为ET.ElementTree.write并全绿；其新录屏文件捕获时机落在弹窗打开前，不把该MP4当作动画证明，动画终态截图与“本地转盘预览完成”断言作为最终Run证据。
+- 性能边界：最终CI SwiftShader wheel-animation采样51帧、51 janky、P50 200ms、P90 500ms、P99 700ms；本轮还叠加屏幕录制，且为headless软件渲染，不能据此推断vivo真机帧率，也不能宣称60fps通过。此前无屏幕录制采样同样显示较高jank。必须保留真机实测。
+- 阶段07保持92%、项目累计88.72%；阶段07.6仍需真实设备视觉/帧率/滚动/IME/横竖屏/字体/后台恢复验收。未合并main、未部署、未修改生产数据库、未发布正式APK。
