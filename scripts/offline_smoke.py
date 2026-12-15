@@ -202,7 +202,7 @@ def main():
     swipe_up()
     tap_text("免费跳过")
     wait_for(
-        lambda value: "本次真心话已免费跳过" in value,
+        lambda value: any("本次真心话已免费跳过" in item for item in value),
         "Free truth skip was not recorded",
     )
 
@@ -217,7 +217,7 @@ def main():
     persisted_spin = wait_for(
         lambda value: "待处理与最近结果" in value and
             any("幸运奖励积分" in item or "真心话 · " in item for item in value) and
-            "本次真心话已免费跳过" in value,
+            any("本次真心话已免费跳过" in item for item in value),
         "Free-spin result did not survive app restart",
     )
 
