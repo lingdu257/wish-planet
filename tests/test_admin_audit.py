@@ -20,6 +20,7 @@ def test_admin_operations_are_audited_once_and_private(tmp_path):
     result=post(c,'/admin/wheel/preset','admin','audit-preset',body)
     assert result.status_code==200
     assert post(c,'/admin/wheel/preset','admin','audit-preset',body).json()==result.json()
+    assert post(c,'/admin/wheel/preset','admin','audit-invalid',{'kind':'gift','value':'NOT-A-PRIZE'}).status_code==409
     audit_response=c.get('/admin/audit',headers=h('admin'))
     assert audit_response.headers['cache-control']=='no-store'
     rows=audit_response.json()['events']
@@ -38,8 +39,9 @@ def test_account_activation_is_audited_and_phone_is_admin_only(tmp_path):
         {'phone':'+8613800138000','nickname':'小愿'},authorization='Bearer '+device)
     assert registered.status_code==200
     assert registered.json()['state']=='pending'
-    assert post(c,'/admin/accounts/activate','admin','activate-audit',
-        {'phone':'+8613800138000'}).status_code==200
+    activation={'phone':'+8613800138000'}
+    assert post(c,'/admin/accounts/activate','admin','activate-audit',activation).status_code==200
+    assert post(c,'/admin/accounts/activate','admin','activate-replay',activation).json()=={'state':'active'}
     rows=c.get('/admin/audit',headers=h('admin')).json()['events']
     row=next(x for x in rows if x['action']=='account_activate')
     assert row['target']=='+86****8000'
