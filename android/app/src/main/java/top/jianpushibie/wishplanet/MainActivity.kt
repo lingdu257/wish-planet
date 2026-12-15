@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -393,7 +394,7 @@ private fun WishPlanet() {
                     targetState = tab,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     transitionSpec = {
-                        val motion = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
+                        val motion = spring<IntOffset>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
                         if (targetState >= initialState) {
                             slideInHorizontally(initialOffsetX = { it / 12 }, animationSpec = motion) togetherWith
                                 slideOutHorizontally(targetOffsetX = { -it / 12 }, animationSpec = motion)
