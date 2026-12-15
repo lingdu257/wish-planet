@@ -2,7 +2,7 @@ name: Android development build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, work/phase-07-ui-qa-20261215-r2]
     paths:
       - '.github/workflows/android-dev.yml'
 permissions:
@@ -56,6 +56,6 @@ jobs:
           sha256sum android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: wish-planet-rc16-development-apk
+          name: wish-planet-phase07-internal-review-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
