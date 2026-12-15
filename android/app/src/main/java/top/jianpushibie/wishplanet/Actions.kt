@@ -87,7 +87,7 @@ internal suspend fun sendAction(base: String, token: String, action: PendingActi
                     ActionReply.Success(result)
                 } else if (status == 401) {
                     ActionReply.SessionExpired
-                } else if (status in listOf(400, 409, 422)) {
+                } else if (status in listOf(400, 403, 404, 405, 409, 410, 422)) {
                     ActionReply.Rejected(status)
                 } else ActionReply.Uncertain
             } finally { c.disconnect() }
