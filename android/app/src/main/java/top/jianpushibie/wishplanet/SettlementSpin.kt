@@ -1,16 +1,14 @@
 package top.jianpushibie.wishplanet
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
@@ -68,18 +66,36 @@ internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
     val pending=spin.optInt("pending")
     val deferred=spin.optInt("deferred_points")
     Panel {
-        Box(Modifier.fillMaxWidth().background(
-            Brush.linearGradient(listOf(Color(0xFF805DA0),Color(0xFFC58DAA))),RoundedCornerShape(20.dp)
-        ).padding(22.dp)) {
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("幸运结算转盘",color=Color.White,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                Text("每局一次 · 免费 · 无空奖",color=Color.White)
-                Text("$pending 次可开启",color=Color.White,style=MaterialTheme.typography.headlineMedium)
+        Text("幸运结算转盘", style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        Text("每局一次 · 免费 · 无空奖", style = MaterialTheme.typography.labelLarge)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+            val largeText = LocalDensity.current.fontScale > 1.3f
+            val sideBySide = maxWidth >= (if (largeText) 420.dp else 310.dp)
+            val diameter = minOf(maxWidth, if (landscape) 132.dp else 164.dp)
+            val wheel: @Composable () -> Unit = {
+                WheelGraphic(settlementLabels, fixedWheelAngle, Modifier.size(diameter))
             }
-        }
-        Text("随机获得1～10积分或真心话。双方都有提问机会，老板提问机会较多。")
-        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-            WheelGraphic(listOf("真心话","积分","真心话","积分","积分","积分"),fixedWheelAngle,Modifier.size(230.dp))
+            val details: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("$pending 次可开启", style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("随机获得1～10积分或真心话。双方都有提问机会，老板提问机会较多。",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (sideBySide) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    wheel()
+                    Column(Modifier.weight(1f)) { details() }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    details()
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { wheel() }
+                }
+            }
         }
         if(!admin) {
             Button(enabled=enabled&&pending>0,onClick={
@@ -93,12 +109,13 @@ internal fun SettlementSpinHeader(spin:JSONObject,admin:Boolean,enabled:Boolean,
                 propose("/spin/release",JSONObject(),"领取当前额度允许发放的已中奖积分。")
             }){Text("领取待发放积分")}
         }
-        Text("转盘积分独立于战绩额度，每日最多发放30分，每周150分。")
-        Text("普通积分奖不占用单局30分的战绩额度。")
+        Text("转盘积分每日最多发放30分、每周150分，独立于单局30分的战绩额度。",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
                         propose:(String,JSONObject,String)->Unit) {
     val id=row.optString("match_id")
@@ -137,8 +154,13 @@ internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
                     }){Text("使用真心话反转卡")}
                 }
                 if(question in truthQuestions.indices) {
-                    Text(if(row.optString("mode")=="designated") "管理员指定" else "随机选题")
-                    Text(truthQuestions[question],style=MaterialTheme.typography.titleMedium)
+                    Surface(color = Color(0xFFF6F0F8), shape = RoundedCornerShape(12.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(if(row.optString("mode")=="designated") "管理员指定" else "随机选题",
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(truthQuestions[question], style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
                 }
                 if(assignedAsker){
                     Button(enabled=enabled,onClick={
@@ -151,7 +173,7 @@ internal fun SpinRecord(row:JSONObject,admin:Boolean,enabled:Boolean,
                         }){Text("接受指定题目")}
                     }
                 } else if(question<0) Text("等待"+(if(asker=="admin")"老板" else "陪玩")+"开启第二轮转盘")
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Button(enabled=enabled,onClick={
                         propose("/spin/$id/finish",JSONObject().put("completed",true),"结束双方自愿的真心话交流。")
                     }){Text("结束交流")}

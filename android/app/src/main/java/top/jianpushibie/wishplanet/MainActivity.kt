@@ -28,7 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalContext
@@ -312,11 +314,11 @@ private fun WishPlanet() {
     var snapshot by remember { mutableStateOf<Snapshot?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var tab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
     val reviewPreview = context.packageName.endsWith(".review")
-    var previewAdmin by remember { mutableStateOf(true) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var previewAdmin by rememberSaveable { mutableStateOf(true) }
     val accountVault=remember(context){AccountVault(context)}
     var pending by remember { mutableStateOf<PendingAction?>(null) }
     var confirmation by remember { mutableStateOf<PendingAction?>(null) }
@@ -487,7 +489,6 @@ private fun WishPlanet() {
         } catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){vaultError=true;initialized=true;error="无法读取本机安全登录记录，请联系管理员；不会自动覆盖原凭据。"}
     }
-    val density = LocalDensity.current
     var headerHeightPx by remember { mutableIntStateOf(0) }
     var headerOffsetPx by remember { mutableFloatStateOf(0f) }
     val headerScrollConnection = remember(headerHeightPx) {
@@ -545,19 +546,17 @@ private fun WishPlanet() {
                     if (d.admin) listOf("管理中心") else emptyList()
             }
             val unread = data?.messages?.optInt("unread") ?: 0
-            val headerVisibleHeightPx = (headerHeightPx.toFloat() + headerOffsetPx)
-                .coerceIn(0f, headerHeightPx.toFloat())
             Box(
-                Modifier.fillMaxWidth()
-                    .height(with(density) { headerVisibleHeightPx.toDp() })
-                    .clipToBounds()
+                Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+                    val header = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                    if (headerHeightPx != header.height) headerHeightPx = header.height
+                    val offset = headerOffsetPx.roundToInt().coerceIn(-header.height, 0)
+                    layout(header.width, (header.height + offset).coerceIn(constraints.minHeight, constraints.maxHeight)) {
+                        header.placeRelative(0, offset)
+                    }
+                }
             ) {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .wrapContentHeight(unbounded = true)
-                        .onSizeChanged { if (headerHeightPx != it.height) headerHeightPx = it.height }
-                        .offset { IntOffset(0, headerOffsetPx.roundToInt()) }
-                ) {
+                Column(Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(if (isImeVisible) 2.dp else if (isLandscape) 4.dp else 10.dp))
                     if (isImeVisible) {
                         Text(
@@ -565,6 +564,8 @@ private fun WishPlanet() {
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold
                         )
+                    } else if (reviewPreview) {
+                        Text("心愿乐园", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     } else if (isLandscape) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -609,7 +610,6 @@ private fun WishPlanet() {
                                 modifier = Modifier.weight(1f),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1
                             )
                             TextButton(
                                 onClick = { previewAdmin = !previewAdmin; snapshot = demoSnapshot(previewAdmin); tab = 0 },

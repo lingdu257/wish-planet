@@ -49,7 +49,14 @@ jobs:
           AAPT="$SDK_ROOT/build-tools/35.0.0/aapt"
           APKSIGNER="$SDK_ROOT/build-tools/35.0.0/apksigner"
           "$AAPT" dump badging "$APK" | grep -F "package: name='top.jianpushibie.wishplanet.review'"
-          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT" dump permissions "$APK" > review-permissions.txt
+          if grep -Fq 'android.permission.INTERNET' review-permissions.txt; then
+            echo "Offline review APK requests network access" >&2
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose "$APK" | tee review-signature.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' review-signature.txt
+          git rev-parse HEAD > review-source-sha.txt
           sha256sum "$APK" | tee review-apk-sha256.txt
       - name: Enable KVM access
         run: |
@@ -91,6 +98,9 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             review-apk-sha256.txt
+            review-source-sha.txt
+            review-signature.txt
+            review-permissions.txt
           if-no-files-found: warn
           overwrite: true
       - name: Upload emulator evidence

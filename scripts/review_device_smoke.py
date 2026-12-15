@@ -205,7 +205,6 @@ def swipe_vertical_scrollable(up, distance=300):
         width, height = x2 - x1, y2 - y1
         if height >= 120 and not any(child.get("selected") == "true" for child in node.iter("node")):
             candidates.append((width * height, x1, y1, x2, y2))
-
     if not candidates:
         raise AssertionError("No vertical scrollable content container found")
     _, x1, y1, x2, y2 = max(candidates)
@@ -241,7 +240,7 @@ def scroll_until(predicate, up):
     raise AssertionError("Settlement page did not reach the requested scroll position")
 
 
-def check_settlement_layout():
+def check_settlement_layout(variant="portrait"):
     title = "幸运结算转盘"
     tab = "结算转盘"
     # Offline fixture has question index 11, independent of role.
@@ -250,19 +249,19 @@ def check_settlement_layout():
     expanded = scroll_until(lambda r: all(text_bounds(r, t) for t in (*header, title, tab)), False)
     first_tab = text_bounds(expanded, tab)
     assert text_bounds(expanded, title)[1] >= first_tab[3]
-    screenshot("settlement-expanded")
+    screenshot(variant + "-settlement-expanded")
     collapsed = scroll_until(lambda r: all(text_bounds(r, t) is None for t in header), True)
     pinned = text_bounds(collapsed, tab)
     assert pinned and pinned[1] < first_tab[1], "Tab did not move into the collapsed header space"
-    screenshot("settlement-collapsed")
+    screenshot(variant + "-settlement-collapsed")
     truth = scroll_until(lambda r: all(text_bounds(r, t) for t in (question, "结束交流", "结束互动")), True)
     assert text_bounds(truth, tab) == pinned, "Tab moved as the truth card scrolled"
     q = text_bounds(truth, question)
     assert pinned[3] <= q[1] and q[3] <= text_bounds(truth, "结束交流")[1]
-    screenshot("settlement-truth")
+    screenshot(variant + "-settlement-truth")
     restored = scroll_until(lambda r: text_bounds(r, tab) == first_tab and all(text_bounds(r, t) for t in header), False)
     assert text_bounds(restored, title)
-    screenshot("settlement-restored")
+    screenshot(variant + "-settlement-restored")
 
 
 def screenshot(name):
@@ -527,11 +526,31 @@ def main():
         screenshot("06e-wheel-animation-perfetto")
         tap("完成")
 
+    set_rotation(1)
+    assert_orientation(True)
+    assert visible("结算转盘") and visible_contains("幸运结算转盘"), "Rotation lost the settlement page"
+    screenshot("landscape-settlement")
+    question = "你最喜欢我们游戏中的哪个瞬间？"
+    scroll_until(lambda r: text_bounds(r, question) and text_bounds(r, "结算转盘"), True)
+    screenshot("landscape-truth")
+    set_rotation(0)
+    assert_orientation(False)
+    shell("settings", "put", "system", "font_scale", "1.3")
+    time.sleep(2)
+    assert visible("结算转盘"), "Font change lost the settlement page"
+    check_settlement_layout("large-font")
+    shell("settings", "put", "system", "font_scale", "1.0")
+    time.sleep(2)
+
     tap_tab("玩法转盘", forward=True)
     screenshot("06c-choice-wheel")
     assert visible_contains("百变玩法转盘"), "Choice wheel page did not render"
     tap_tab("首页", forward=False)
 
+    # The fee editor belongs to the admin role. Switch explicitly now that
+    # activity recreation preserves the review role.
+    scroll_until(lambda r: text_bounds(r, "切换管理端"), False)
+    tap("切换管理端")
     set_rotation(1)
     assert_orientation(True)
     assert_alive()

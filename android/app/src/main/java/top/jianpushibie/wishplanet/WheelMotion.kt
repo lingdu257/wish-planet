@@ -1,6 +1,8 @@
 package top.jianpushibie.wishplanet
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -121,9 +123,9 @@ internal fun WheelResultDialog(result:WheelOutcome,close:()->Unit) {
     }
     AlertDialog(onDismissRequest={if(done)close()},title={Text(if(result.designated)"管理员指定" else "幸运转盘")},
         text={
-            Column(Modifier.animateContentSize(tween(180)),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 if(!result.designated) {
-                    WheelGraphic(result.labels,rotationState,Modifier.fillMaxWidth())
+                    WheelGraphic(result.labels, rotationState, Modifier.sizeIn(maxWidth = (LocalConfiguration.current.screenHeightDp * 0.34f).dp.coerceIn(120.dp, 256.dp)).fillMaxWidth())
                     Text(if(result.labels.size<=12)result.labels.joinToString(" · ") else "共 "+result.labels.size+" 个选项 · 编号对应当前选项",style=MaterialTheme.typography.bodySmall)
                     Text("动画只展示服务器结果，扇区大小不代表真实概率。",style=MaterialTheme.typography.bodySmall)
                 }
