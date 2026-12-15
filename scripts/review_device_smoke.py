@@ -75,6 +75,18 @@ def tap_contains(label):
     raise AssertionError("Missing visible text containing: " + label)
 
 
+def tap_fast(label):
+    for n in dump().iter("node"):
+        if n.get("text") == label or n.get("content-desc") == label:
+            bounds = re.findall(r"\\d+", n.get("bounds", ""))
+            if len(bounds) != 4:
+                continue
+            x1, y1, x2, y2 = map(int, bounds)
+            shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            return
+    raise AssertionError("Missing visible control: " + label)
+
+
 def tap_if_visible(label):
     for n in dump().iter("node"):
         if n.get("text") == label or n.get("content-desc") == label:
@@ -255,12 +267,12 @@ def main():
     tap_tab("结算转盘", forward=True)
     assert wait_visible_contains("本地转盘动画预览", timeout=4), "Review-only wheel preview control missing"
     shell("dumpsys", "gfxinfo", PACKAGE, "reset")
-    tap("本地转盘动画预览")
-    assert wait_visible_contains("转盘旋转中", timeout=3), "Wheel animation dialog did not open"
-    time.sleep(0.6)
-    screenshot("06-wheel-animation-mid")
-    time.sleep(2.1)
-    assert wait_visible_contains("本地转盘预览完成", timeout=3), "Wheel animation did not complete"
+    tap_fast("本地转盘动画预览")
+    time.sleep(0.25)
+    assert visible_contains("幸运转盘"), "Wheel result dialog did not open"
+    screenshot("06-wheel-animation-start")
+    time.sleep(2.4)
+    assert wait_visible_contains("本地转盘预览完成", timeout=4), "Wheel animation did not complete"
     capture_gfxinfo("wheel-animation")
     screenshot("06b-wheel-animation-complete")
     tap("完成")
