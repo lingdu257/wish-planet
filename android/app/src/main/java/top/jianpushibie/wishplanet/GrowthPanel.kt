@@ -23,6 +23,7 @@ private fun JSONArray?.growthRows(): List<JSONObject> =
 @Composable
 internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
     var section by remember { mutableIntStateOf(0) }
+    var showAllHistory by remember { mutableStateOf(false) }
     val honor = progress.optJSONObject("honor") ?: JSONObject()
     val stats = progress.optJSONObject("stats") ?: JSONObject()
     val level = honor.optInt("level",1).coerceIn(1,10)
@@ -117,9 +118,11 @@ internal fun GrowthPanel(growth: JSONObject, progress: JSONObject) {
                 Text("已点亮图鉴："+collection.count{it.optBoolean("lit")}+" / "+collection.size,style=MaterialTheme.typography.bodySmall)
             }
             else -> {
+                val visibleHistory=if(showAllHistory) history else history.take(20)
                 Text("纪念册 · 最近"+history.size+"条记录",fontWeight=FontWeight.Bold)
                 if(history.isEmpty()) Text("完成对局、领取成就或获得奖品后，这里会留下纪念。")
-                history.forEach { event ->
+                if(history.size>20) TextButton(onClick={showAllHistory=!showAllHistory}){Text(if(showAllHistory)"收起记录" else "展开全部已加载记录")}
+                visibleHistory.forEach { event ->
                     val type=event.optString("event_type")
                     val payload=event.optJSONObject("payload")?:JSONObject()
                     val title=when(type) {
