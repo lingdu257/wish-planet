@@ -203,9 +203,9 @@ def swipe_vertical_scrollable(up, distance=300):
             continue
         x1, y1, x2, y2 = map(int, bounds)
         width, height = x2 - x1, y2 - y1
-        if height <= width * 1.1 or height < 240:
-            continue
-        candidates.append((width * height, x1, y1, x2, y2))
+        if height >= 120 and not any(child.get("selected") == "true" for child in node.iter("node")):
+            candidates.append((width * height, x1, y1, x2, y2))
+
     if not candidates:
         raise AssertionError("No vertical scrollable content container found")
     _, x1, y1, x2, y2 = max(candidates)
@@ -219,6 +219,50 @@ def swipe_vertical_scrollable(up, distance=300):
         end_y = min(y2 - margin, start_y + distance)
     shell("input", "swipe", str(x), str(start_y), str(x), str(end_y), "300")
     time.sleep(0.45)
+
+
+def text_bounds(root, label):
+    for node in root.iter("node"):
+        if node.get("text") != label or node.get("visible-to-user") == "false":
+            continue
+        bounds = tuple(map(int, re.findall(r"-?\d+", node.get("bounds", ""))))
+        if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+            return bounds
+    return None
+
+
+def scroll_until(predicate, up):
+    for attempt in range(9):
+        root = dump()
+        if predicate(root):
+            return root
+        if attempt < 8:
+            swipe_vertical_scrollable(up, distance=900)
+    raise AssertionError("Settlement page did not reach the requested scroll position")
+
+
+def check_settlement_layout():
+    title = "幸运结算转盘"
+    tab = "结算转盘"
+    # Offline fixture has question index 11, independent of role.
+    question = "你最喜欢我们游戏中的哪个瞬间？"
+    header = ("心愿乐园", "只读预览", "刷新")
+    expanded = scroll_until(lambda r: all(text_bounds(r, t) for t in (*header, title, tab)), False)
+    first_tab = text_bounds(expanded, tab)
+    assert text_bounds(expanded, title)[1] >= first_tab[3]
+    screenshot("settlement-expanded")
+    collapsed = scroll_until(lambda r: all(text_bounds(r, t) is None for t in header), True)
+    pinned = text_bounds(collapsed, tab)
+    assert pinned and pinned[1] < first_tab[1], "Tab did not move into the collapsed header space"
+    screenshot("settlement-collapsed")
+    truth = scroll_until(lambda r: all(text_bounds(r, t) for t in (question, "结束交流", "结束互动")), True)
+    assert text_bounds(truth, tab) == pinned, "Tab moved as the truth card scrolled"
+    q = text_bounds(truth, question)
+    assert pinned[3] <= q[1] and q[3] <= text_bounds(truth, "结束交流")[1]
+    screenshot("settlement-truth")
+    restored = scroll_until(lambda r: text_bounds(r, tab) == first_tab and all(text_bounds(r, t) for t in header), False)
+    assert text_bounds(restored, title)
+    screenshot("settlement-restored")
 
 
 def screenshot(name):
@@ -398,6 +442,7 @@ def main():
 
     # Exercise both unified wheel surfaces and the actual result animation.
     tap_tab("结算转盘", forward=True)
+    check_settlement_layout()
     assert wait_visible_contains("本地转盘动画预览", timeout=4), "Review-only wheel preview control missing"
     preview_bounds = wait_bounds_contains("本地转盘动画预览", timeout=8)
     screenshot("06-wheel-button-before")
