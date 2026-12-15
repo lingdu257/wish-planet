@@ -78,7 +78,7 @@ def tap_contains(label):
 def tap_fast(label):
     for n in dump().iter("node"):
         if n.get("text") == label or n.get("content-desc") == label:
-            bounds = re.findall(r"\\d+", n.get("bounds", ""))
+            bounds = re.findall(r"\d+", n.get("bounds", ""))
             if len(bounds) != 4:
                 continue
             x1, y1, x2, y2 = map(int, bounds)
