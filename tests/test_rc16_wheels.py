@@ -95,3 +95,29 @@ def test_truth_second_wheel_is_controlled_by_assigned_asker(tmp_path):
     assert chosen['mode']=='random' and 0<=chosen['question']<50
     assert post(c,topic,'player','asker-player-replace',{'replace':True}).status_code==403
     assert post(c,'/spin/asker-match-0001/finish','player','asker-finish',{'completed':False}).status_code==200
+
+
+def test_stale_inventory_preset_is_visible_and_can_be_cleared(tmp_path):
+    import sqlite3
+    path=tmp_path/'stale-preset.db'
+    c=TestClient(create_app(path,'a'*40,'b'*40,100000))
+    card_id='stale-card-0001'
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO game_cards VALUES(?,1,'owned','2026-W50','test',NULL)",(card_id,))
+    assert post(c,'/admin/wheel/preset','admin','stale-preset-set',
+                {'kind':'card','value':card_id}).status_code==200
+    feed=c.get('/wheel/recommendations',headers=h('admin')).json()['categories']
+    card=next(x for x in feed if x['kind']=='card')
+    assert card['preset']['value']==card_id and card['preset_invalid'] is False
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE game_cards SET state='used' WHERE id=?",(card_id,))
+    feed=c.get('/wheel/recommendations',headers=h('admin')).json()['categories']
+    card=next(x for x in feed if x['kind']=='card')
+    assert card['preset'] is None and card['preset_invalid'] is True
+    assert post(c,'/wheel/recommend','player','stale-preset-reject',
+                {'kind':'card','mode':'designated','expected':card_id}).status_code==409
+    assert post(c,'/admin/wheel/preset','admin','stale-preset-clear',
+                {'kind':'card','value':None}).status_code==200
+    feed=c.get('/wheel/recommendations',headers=h('admin')).json()['categories']
+    card=next(x for x in feed if x['kind']=='card')
+    assert card['preset'] is None and card['preset_invalid'] is False
