@@ -276,3 +276,18 @@
 - Android管理中心、审计摘要展示、玩法/真心话控制集中、失效预设清理Kotlin编译：BUILD SUCCESSFUL in 23s（Run 49435541472）。只编译Kotlin源码，不生成APK。
 - 修正路线图阶段权重计算：阶段06权重为12%（不是14%）；阶段01–06完成后项目总进度为74.0%。
 - 阶段06最终100%关闭。当前阶段分支头在文档更新前为5a8b40f2c223a40da3e552290711aa4d447e5efb；最新文档更新后分支继续前进。阶段07开始前不生成APK、不部署、不操作生产数据库、不合并main。
+
+
+## 2026-12-15｜阶段07首轮UI性能审计与修复
+从阶段06检查点ceeeb9356abef8410fec531c580bbc948e3cf238建立干净分支work/phase-07-ui-qa-20261215-r2。发现仓库另有旧phase07分支与阶段06分叉，未复用，避免混入过时实现。
+- MainActivity主导航增加无淡入淡出的双向spring位移过渡；各页使用独立LazyColumn，切页重置滚动；主要动态列表增加稳定key。
+- 根布局统一imePadding，Manifest加入adjustResize。
+- MatchEditor额外奖励区域增加spring展开/收起。
+- WheelGraphic复用remember Paint，减少每帧对象分配。
+- ReadApi快照改为最多6路并发读取，避免19个请求完全串行；sendAction将403/404/405/410作为明确拒绝，避免权限/路由错误无限保留待重试。
+- GrowthPanel纪念册改为高度受限的LazyColumn，避免一次性组合100条记录。
+- 首轮CI暴露expand/shrink动画规格错误（Int与IntSize），修复两次后最新Kotlin编译BUILD SUCCESSFUL in 21s（49437956073）。后端回归156 passed（49437227726）。
+- 阶段07当前90%；项目累计88.4%。未生成APK、未部署、未修改生产库；真实手机帧率/键盘/横竖屏/后台恢复验收仍待做。
+
+## 2026-12-15｜主分支误写即时回滚记录
+一次阶段文档更新未显式指定分支，误将PHASE_06_ADMIN.md作为新文件提交到默认main（提交84529c356d8d0f124c6337433e6a15840d9fe382）。发现后立即在main删除该文件并提交回滚（8cbf7531d0b50562a30dda7d89996c1424dbd6ff）。对比main回滚后提交与原基线dedc44a3c7eaff9fa603b55c645b2ff8fc73a630，GitHub返回files=[]，即文件树无差异；阶段06功能代码从未合并到main。main历史保留一次新增与一次删除的两条记录。后续所有写操作均显式指定工作分支。
