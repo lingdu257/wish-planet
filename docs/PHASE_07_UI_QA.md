@@ -250,3 +250,17 @@
 - 失败断言为“转盘旋转中”未在3秒内被UIAutomator捕获。该文字是动画期间的短暂状态，按钮点击helper还固定等待0.8秒，UI dump可能在2.4秒动画结束后才读到文本；因此该失败不足以证明弹窗未打开或动画代码有Bug。
 - 已将测试改为快速点击并检查整个动画周期持续存在的弹窗标题“幸运转盘”，立即截图，再等待最终结果“本地转盘预览完成”；新增tap_fast并修正其bounds正则。提交 `db0f1d1d0bf8d04c02f73a955eca414aef35be77`及正则修正 `4d6dcaaf6bcaece77ee4952e173e149d52aaf78d`。
 - Run `49456721619`为正则修正前的中间提交回归；最新包含正则修正的Run `49456747553`待确认转盘动画弹窗、完成状态、静态玩法转盘截图与gfxinfo结果。
+
+
+## 2026-12-15｜转盘专项视觉修复与完整模拟器回归
+### 修复
+- WheelMotion.kt：扇区与中心圆盘在graphicsLayer内旋转；文字拆为独立轻量Canvas，文字位置随转角绕行，字形保持正向；固定指针不参与旋转。未改变服务端返回奖项、概率、角度索引或业务状态。
+- ChoiceWheel.kt、SettlementSpin.kt：静态轮盘改为居中230dp正方形，修复原先轮盘尺寸挤压下方说明的问题。
+- 仅.review包显示“本地转盘动画预览”入口；本地合成WheelOutcome，不发网络请求、不记账、不发奖，正式包不显示。
+### 验收
+- Run 49459066474 / commit 77aa154bd1c8541de92cb22a027a17ab9be20997全绿。覆盖offline launch、role switch、shop navigation、scrolling、HOME resume、landscape、wheel animation completed、choice wheel、fee-field keyboard open/type/dismiss、font scale。
+- APK Artifact 16842133868；package top.jianpushibie.wishplanet.review；versionName 0.16.0-dev-review；v2签名通过；SHA-256 91933bd62ddc195a5ec006ca70a587aea01ed6434e1910ff860f55270e6fea47。
+- Evidence Artifact 16842437292。06b截图确认“积分 +3”落在固定指针下方且文字正向；06c截图确认玩法轮盘居中、说明无重叠。此前Artifact 16840892853录屏抽帧确认轮盘动画中确实发生旋转，且标签正向；中间Run失败原因为XML证据写入器错误，不是应用崩溃。最终脚本已改用ET.ElementTree.write并成功完成全流程。
+### 性能限制与剩余工作
+- 最终CI SwiftShader wheel-animation采样51/51 janky、P50 200ms/P90 500ms/P99 700ms；该数据受headless软件渲染及录屏影响，不能作为真实手机性能结论。不得宣称60fps通过。
+- 真实vivo PD2551/Android16的视觉、帧率、长列表滚动、IME、横竖屏、字体放大、后台恢复仍待真机验收。阶段07保持92%，项目88.72%；不合并main、不部署、不修改生产数据库。
